@@ -1,4 +1,4 @@
-name: Build Aimobix APK
+name: Build LionVPN APK
 
 on:
   push:
@@ -713,7 +713,27 @@ jobs:
           gradle-version: "8.11.1"
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
 
-      - name: Run unit tests & build lean per-ABI Aimobix APKs
+      - name: Restore LionVPN release keystore
+        env:
+          LIONVPN_KEYSTORE_B64: ${{ secrets.LIONVPN_KEYSTORE_B64 }}
+          LIONVPN_KEYSTORE_PASSWORD: ${{ secrets.LIONVPN_KEYSTORE_PASSWORD }}
+          LIONVPN_KEY_ALIAS: ${{ secrets.LIONVPN_KEY_ALIAS }}
+          LIONVPN_KEY_PASSWORD: ${{ secrets.LIONVPN_KEY_PASSWORD }}
+        run: |
+          if [ -n "${LIONVPN_KEYSTORE_B64}" ]; then
+            printf '%s' "${LIONVPN_KEYSTORE_B64}" | base64 -d > "${RUNNER_TEMP}/lionvpn.p12"
+            {
+              echo "AIMOBIX_KEYSTORE_PATH=${RUNNER_TEMP}/lionvpn.p12"
+              echo "AIMOBIX_KEYSTORE_PASSWORD=${LIONVPN_KEYSTORE_PASSWORD}"
+              echo "AIMOBIX_KEY_ALIAS=${LIONVPN_KEY_ALIAS}"
+              echo "AIMOBIX_KEY_PASSWORD=${LIONVPN_KEY_PASSWORD}"
+            } >> "${GITHUB_ENV}"
+            echo "::notice title=Release signing::LionVPN keystore restored - APK will be signed"
+          else
+            echo "::warning title=Release signing::LIONVPN_KEYSTORE_B64 is not set - APK would be unsigned"
+          fi
+
+      - name: Run unit tests & build lean per-ABI LionVPN APKs
         env:
           AIMOBIX_VERSION_CODE: ${{ github.run_number }}
         run: |
@@ -908,7 +928,7 @@ jobs:
             dist-apks/SHA256SUMS.txt \
             --target "${GITHUB_SHA}" --title "Aimobix 1.0.0" --notes ""
 
-      - name: Upload Aimobix APKs (arm64-v8a, armeabi-v7a, universal)
+      - name: Upload LionVPN APKs (arm64-v8a, armeabi-v7a, universal)
         uses: actions/upload-artifact@v4
         with:
           name: aimobix-v1.0.0-draft-apks

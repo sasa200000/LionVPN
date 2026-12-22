@@ -132,6 +132,13 @@ android {
                 val resolved = file(releaseStorePath!!).takeIf { it.isAbsolute }
                     ?: rootProject.file(releaseStorePath)
                 storeFile = resolved
+                // CI hands us a PKCS#12 bundle produced by openssl; a JKS file
+                // keeps working too, the type is picked from the extension.
+                if (resolved.extension.equals("p12", ignoreCase = true) ||
+                    resolved.extension.equals("pfx", ignoreCase = true)
+                ) {
+                    storeType = "PKCS12"
+                }
                 storePassword = releaseStorePassword
                 keyAlias = releaseKeyAlias
                 keyPassword = releaseKeyPassword

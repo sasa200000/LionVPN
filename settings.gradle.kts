@@ -25,6 +25,6 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Aimobix"
+rootProject.name = "LionVPN"
 include(":app")
 include(":hev-socks5-tunnel")

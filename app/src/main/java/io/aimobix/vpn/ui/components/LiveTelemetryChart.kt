@@ -15,8 +15,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,6 +45,8 @@ import io.aimobix.vpn.service.LiveTelemetryTracker
 import io.aimobix.vpn.service.TelemetrySnapshot
 import io.aimobix.vpn.ui.strings.AimobixCopy
 import io.aimobix.vpn.ui.theme.AimobixColors
+import kotlin.math.PI
+import kotlin.math.sin
 
 /**
  * 100% REAL live traffic & ping telemetry card shown on HomeScreen:
@@ -52,6 +61,21 @@ fun LiveTelemetryChart(
     copy: AimobixCopy,
     modifier: Modifier = Modifier,
 ) {
+    val neonEnabled = rememberNeonEnabled()
+    val neonShape = rememberNeonShape()
+    val tick = rememberNeonTick()
+    // Sea-swell phase: the waveform drifts like water instead of sitting still.
+    val waveTransition = rememberInfiniteTransition(label = "seaSwell")
+    val wavePhase by waveTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2f * Math.PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(3000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "seaSwellPhase",
+    )
+
     val pingColor = when {
         !isConnected || snapshot.currentPingMs == 0L -> AimobixColors.TextSecondary
         snapshot.currentPingMs < 0L -> AimobixColors.ErrorRed
@@ -90,14 +114,30 @@ fun LiveTelemetryChart(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                MetricChip(
-                    dotColor = AimobixColors.ConnectedGreen,
-                    label = "↓ ${LiveTelemetryTracker.formatRate(snapshot.currentRxBps)}",
-                )
-                MetricChip(
-                    dotColor = AimobixColors.AmberGold,
-                    label = "↑ ${LiveTelemetryTracker.formatRate(snapshot.currentTxBps)}",
-                )
+                // Light-dance rings around ↓ download and ↑ upload — a new
+                // colour every second, same beat as the connect ring.
+                NeonRing(
+                    shape = neonShape,
+                    enabled = neonEnabled,
+                    strokeWidth = 1.3.dp,
+                    offset = 1,
+                ) {
+                    MetricChip(
+                        dotColor = AimobixColors.ConnectedGreen,
+                        label = "↓ ${LiveTelemetryTracker.formatRate(snapshot.currentRxBps)}",
+                    )
+                }
+                NeonRing(
+                    shape = neonShape,
+                    enabled = neonEnabled,
+                    strokeWidth = 1.3.dp,
+                    offset = 5,
+                ) {
+                    MetricChip(
+                        dotColor = AimobixColors.AmberGold,
+                        label = "↑ ${LiveTelemetryTracker.formatRate(snapshot.currentTxBps)}",
+                    )
+                }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -162,17 +202,24 @@ fun LiveTelemetryChart(
 
                     val dx = w / (samples.size - 1).coerceAtLeast(1)
 
+                    // Sea-swell: a slow sine drifts under the real samples so the
+                    // trace moves like water instead of sitting still.
+                    val swellAmp = h * 0.055f
+
+                    fun swell(x: Float): Float =
+                        sin((x / w) * (2f * PI.toFloat()) * 1.6f + wavePhase) * swellAmp
+
                     fun buildPath(selector: (io.aimobix.vpn.service.TelemetrySample) -> Long): Path {
                         val p = Path()
                         samples.forEachIndexed { idx, s ->
                             val x = idx * dx
                             val norm = (selector(s).toFloat() / maxVal).coerceIn(0f, 1f)
-                            val y = h - norm * (h * 0.90f) - h * 0.04f
+                            val y = h - norm * (h * 0.90f) - h * 0.04f + swell(x)
                             if (idx == 0) {
                                 p.moveTo(x, y)
                             } else {
                                 val prevNorm = (selector(samples[idx - 1]).toFloat() / maxVal).coerceIn(0f, 1f)
-                                val prevY = h - prevNorm * (h * 0.90f) - h * 0.04f
+                                val prevY = h - prevNorm * (h * 0.90f) - h * 0.04f + swell((idx - 1) * dx)
                                 val cx = (idx - 0.5f) * dx
                                 p.cubicTo(cx, prevY, cx, y, x, y)
                             }
@@ -180,7 +227,9 @@ fun LiveTelemetryChart(
                         return p
                     }
 
-                    // Download area fill
+                    // Download area fill — colour follows the 1-second beat.
+                    val rxC = NeonDanceStore.colorAt(tick, 0)
+                    val txC = NeonDanceStore.colorAt(tick, 3)
                     val rxPath = buildPath { it.rxBytesPerSec }
                     val rxArea = Path().apply {
                         addPath(rxPath)
@@ -192,14 +241,14 @@ fun LiveTelemetryChart(
                         path = rxArea,
                         brush = Brush.verticalGradient(
                             colors = listOf(
-                                AimobixColors.ConnectedGreen.copy(alpha = 0.34f),
+                                rxC.copy(alpha = 0.34f),
                                 Color.Transparent,
                             )
                         ),
                     )
                     drawPath(
                         path = rxPath,
-                        color = AimobixColors.ConnectedGreen,
+                        color = rxC,
                         style = Stroke(width = 2.6f, cap = StrokeCap.Round, join = StrokeJoin.Round),
                     )
 
@@ -207,7 +256,7 @@ fun LiveTelemetryChart(
                     val txPath = buildPath { it.txBytesPerSec }
                     drawPath(
                         path = txPath,
-                        color = AimobixColors.AmberGold.copy(alpha = 0.88f),
+                        color = txC.copy(alpha = 0.92f),
                         style = Stroke(width = 2.0f, cap = StrokeCap.Round, join = StrokeJoin.Round),
                     )
                 }
@@ -242,6 +291,7 @@ fun LiveTelemetryChart(
 @Composable
 private fun MetricChip(dotColor: Color, label: String) {
     Row(
+        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {

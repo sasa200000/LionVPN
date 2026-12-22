@@ -95,6 +95,11 @@ import io.aimobix.vpn.ui.components.LanguageGlassBadge
 import io.aimobix.vpn.ui.components.RoutingGlassBadge
 import io.aimobix.vpn.ui.components.glassSurface
 import io.aimobix.vpn.ui.components.ThemePresetPickerGrid
+import io.aimobix.vpn.ui.components.NeonRing
+import io.aimobix.vpn.ui.components.NeonDanceStore
+import io.aimobix.vpn.ui.components.rememberNeonEnabled
+import io.aimobix.vpn.ui.components.rememberNeonShape
+import io.aimobix.vpn.ui.components.rememberNeonTick
 import io.aimobix.vpn.ui.strings.AimobixCopy
 import io.aimobix.vpn.ui.theme.AimobixColors
 import io.aimobix.vpn.ui.theme.AimobixThemePalette
@@ -168,6 +173,7 @@ fun SettingsScreen(
     var secAdBlock by remember { mutableStateOf(false) }
     var secDns by remember { mutableStateOf(false) }
     var secLogs by remember { mutableStateOf(false) }
+    var secNeon by remember { mutableStateOf(false) }
 
     var installedApps by remember { mutableStateOf<List<InstalledAppInfo>>(emptyList()) }
     var loadingApps by remember { mutableStateOf(false) }
@@ -538,6 +544,93 @@ fun SettingsScreen(
                         }
                     }
                 }
+            }
+        }
+
+        // 2b. LionVPN «رقص نور» (light dance): master switch + shape picker.
+        val neonEnabledNow = rememberNeonEnabled()
+        val neonShapeNow = rememberNeonShape()
+        val neonIsFa = settings.language == AppLanguage.FA
+        AccordionSettingsCard(
+            title = if (neonIsFa) "رقص نور" else "Light dance",
+            summary = if (!neonEnabledNow) {
+                if (neonIsFa) "خاموش" else "Off"
+            } else {
+                when (neonShapeNow) {
+                    NeonDanceStore.NeonShape.CIRCLE -> if (neonIsFa) "دایره" else "Circle"
+                    NeonDanceStore.NeonShape.ROUNDED -> if (neonIsFa) "گرد" else "Rounded"
+                    NeonDanceStore.NeonShape.CUT -> if (neonIsFa) "گوشه‌بر" else "Cut"
+                    NeonDanceStore.NeonShape.HEX -> if (neonIsFa) "شش‌ضلعی" else "Hex"
+                    NeonDanceStore.NeonShape.STAR -> if (neonIsFa) "ستاره" else "Star"
+                    NeonDanceStore.NeonShape.WAVE -> if (neonIsFa) "موجی" else "Wave"
+                }
+            },
+            expanded = secNeon,
+            onToggle = { secNeon = !secNeon },
+        ) {
+            val ctx = LocalContext.current
+            ToggleRow(
+                badge = {
+                    // Live sample of the current shape, ring included.
+                    NeonRing(
+                        shape = neonShapeNow,
+                        enabled = neonEnabledNow,
+                        modifier = Modifier.size(36.dp),
+                        strokeWidth = 1.6.dp,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.08f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(text = "✨", fontSize = 15.sp)
+                        }
+                    }
+                },
+                title = if (neonIsFa) "رقص نور دورتادور دکمه‌ها" else "Light dance around buttons",
+                subtitle = if (neonIsFa)
+                    "حلقهٔ نور دور دکمهٔ اتصال، دانلود/آپلود و پروتکل — قبل از اتصال زرد قناری و بعد اتصال هر ثانیه رنگ عوض می‌شود."
+                else
+                    "A glow ring around connect, download/upload and protocol — canary yellow before connecting, a new colour every second after.",
+                checked = neonEnabledNow,
+                onCheckedChange = { NeonDanceStore.setEnabled(ctx, it) },
+            )
+
+            if (neonEnabledNow) {
+                Spacer(modifier = Modifier.height(14.dp))
+                Text(
+                    text = if (neonIsFa) "شکل حلقه" else "Ring shape",
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = AimobixColors.TextPrimary,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                ) {
+                    NeonDanceStore.NeonShape.entries.forEach { shape ->
+                        val label = if (neonIsFa) shape.labelFa else shape.labelEn
+                        FilterChipPill(
+                            label = label,
+                            selected = shape == neonShapeNow,
+                            accent = NeonDanceStore.colorAt(rememberNeonTick(), shape.ordinal),
+                            onClick = { NeonDanceStore.setShape(ctx, shape) },
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = if (neonIsFa)
+                        "شکل‌ها: دایره، گرد، گوشه‌بر، شش‌ضلعی، ستاره و موجی."
+                    else
+                        "Shapes: circle, rounded, cut corners, hexagon, star and wave.",
+                    fontSize = 10.5.sp,
+                    lineHeight = 15.sp,
+                    color = AimobixColors.TextSecondary,
+                )
             }
         }
 

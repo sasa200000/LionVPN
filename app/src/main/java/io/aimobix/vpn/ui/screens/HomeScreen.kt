@@ -63,6 +63,10 @@ import io.aimobix.vpn.ui.components.ConfigsGlassBadge
 import io.aimobix.vpn.ui.components.ConnectButton
 import io.aimobix.vpn.ui.components.GitHubGlassIcon
 import io.aimobix.vpn.ui.components.LiveTelemetryChart
+import io.aimobix.vpn.ui.components.NeonDanceStore
+import io.aimobix.vpn.ui.components.NeonRing
+import io.aimobix.vpn.ui.components.rememberNeonEnabled
+import io.aimobix.vpn.ui.components.rememberNeonShape
 import io.aimobix.vpn.ui.components.TelegramGlassIcon
 import io.aimobix.vpn.ui.components.YouTubeGlassIcon
 import io.aimobix.vpn.ui.components.glassSurface
@@ -210,10 +214,24 @@ fun HomeScreen(
 
             Spacer(modifier = Modifier.weight(0.28f))
 
-            ConnectButton(
-                phase = if (otherActiveMethodName != null) ConnectionPhase.DISCONNECTED else vpnState.phase,
-                onClick = onConnectToggle,
-            )
+            // Light-dance ring around the connect medallion:
+            //  - canary yellow while disconnected,
+            //  - a new palette colour every second once connected.
+            val neonEnabled = rememberNeonEnabled()
+            val neonShape = rememberNeonShape()
+            NeonRing(
+                shape = neonShape,
+                enabled = neonEnabled,
+                modifier = Modifier.size(240.dp),
+                strokeWidth = 3.2.dp,
+                baseColor = if (isConnected) null else Color(0xFFFFD400),
+                offset = 0,
+            ) {
+                ConnectButton(
+                    phase = if (otherActiveMethodName != null) ConnectionPhase.DISCONNECTED else vpnState.phase,
+                    onClick = onConnectToggle,
+                )
+            }
 
             Spacer(modifier = Modifier.height(10.dp))
 
@@ -329,6 +347,46 @@ fun HomeScreen(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
+                    }
+                }
+            }
+
+            // Protocol pill with its own light-dance ring (new colour every second).
+            if (ipMethodName.isNotBlank()) {
+                Spacer(modifier = Modifier.height(10.dp))
+                NeonRing(
+                    shape = rememberNeonShape(),
+                    enabled = rememberNeonEnabled(),
+                    modifier = Modifier.padding(vertical = 3.dp),
+                    strokeWidth = 1.7.dp,
+                    offset = 4,
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .glassSurface(
+                                shape = RoundedCornerShape(percent = 50),
+                                topAlpha = 0.20f,
+                                bottomAlpha = 0.06f,
+                                borderTopAlpha = 0.40f,
+                                borderBottomAlpha = 0.14f,
+                                accentTint = if (isConnected) AimobixColors.ConnectedGreen else Color(0xFF60A5FA),
+                                borderWidth = 1.dp,
+                                tintColor = Color(0xFF101828),
+                                tintAlpha = 0.60f,
+                            )
+                            .padding(horizontal = 14.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(text = "⚡", fontSize = 11.sp)
+                        Text(
+                            text = ipMethodName,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = AimobixColors.TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
             }
