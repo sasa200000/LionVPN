@@ -602,6 +602,9 @@ fun AimobixRoot(
                                     }
                                 }
                             },
+                            sessionTimeLabel = SessionClock.format(sessionMs),
+                            sessionActive = isConnected,
+                            onWatchAd = { SessionClock.watchAdForTime(context) },
                             onRefreshIp = { refreshIpNow() },
                             onOpenConfigs = {
                                 methodsOpen = false

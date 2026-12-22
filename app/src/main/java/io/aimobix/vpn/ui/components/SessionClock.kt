@@ -67,6 +67,10 @@ object SessionClock {
     private var tickJob: Job? = null
     private var prefs: SharedPreferences? = null
 
+    /** True while the tunnel is up and the clock is supposed to run. */
+    @Volatile
+    private var wanted = false
+
     /** Installs the ad implementation (AdMob rewarded, house ad, …). */
     fun setAdPlayer(player: AdPlayer?) {
         adPlayer = player
@@ -97,6 +101,7 @@ object SessionClock {
     /** Starts burning the budget once the tunnel is up. Idempotent. */
     fun startCounting(context: Context) {
         ensureLoaded(context)
+        wanted = true
         if (tickJob?.isActive == true) return
         tickJob = scope.launch {
             while (true) {
@@ -109,11 +114,25 @@ object SessionClock {
         }
     }
 
-    /** Stops the countdown (disconnected / paused for an ad). */
+    /** Stops the countdown for good (the tunnel is down). */
     fun stopCounting() {
+        wanted = false
         tickJob?.cancel()
         tickJob = null
         save()
+    }
+
+    /**
+     * Cancels the running countdown but remembers that it should resume
+     * (used while an ad plays). [resumeIfWanted] restarts it afterwards.
+     */
+    private fun pauseForAd() {
+        tickJob?.cancel()
+        tickJob = null
+    }
+
+    private fun resumeIfWanted(context: Context) {
+        if (wanted) startCounting(context)
     }
 
     fun hasTimeLeft(): Boolean = _remainingMs.value > 0
@@ -132,20 +151,19 @@ object SessionClock {
         if (_adPlaying.value) return
         _adPlaying.value = true
         _lastAdError.value = ""
-        val wasCounting = tickJob?.isActive == true
-        if (wasCounting) stopCounting()
+        if (tickJob?.isActive == true) pauseForAd()
         player.show(
             onRewarded = {
                 _remainingMs.value += AD_REWARD_MINUTES * 60_000L
                 _adsWatched.value += 1
                 _adPlaying.value = false
                 save()
-                if (wasCounting) startCounting(context)
+                resumeIfWanted(context)
             },
             onFailed = { msg ->
                 _lastAdError.value = msg
                 _adPlaying.value = false
-                if (wasCounting) startCounting(context)
+                resumeIfWanted(context)
             },
         )
     }

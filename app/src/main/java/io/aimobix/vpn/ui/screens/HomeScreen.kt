@@ -96,6 +96,12 @@ fun HomeScreen(
     copy: AimobixCopy,
     language: AppLanguage,
     onConnectToggle: () -> Unit,
+    /// Remaining free tunnel time as a short label ("29:59" / "1h 05m").
+    sessionTimeLabel: String = "",
+    /// True while the tunnel is up - the chip then shows the countdown.
+    sessionActive: Boolean = false,
+    /// Opens the rewarded ad so the user can add 30 more minutes.
+    onWatchAd: () -> Unit = {},
     onRefreshIp: () -> Unit,
     onOpenConfigs: () -> Unit,
     onOpenMethodSettings: () -> Unit,
@@ -369,6 +375,43 @@ fun HomeScreen(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
+                }
+            }
+
+            // Free time + "watch an ad for more" - visible while connected and
+            // whenever the budget runs low, so the reward is never hidden.
+            if (sessionActive || sessionTimeLabel.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier
+                        .glassSurface(
+                            shape = RoundedCornerShape(percent = 50),
+                            topAlpha = 0.20f,
+                            bottomAlpha = 0.06f,
+                            borderTopAlpha = 0.40f,
+                            borderBottomAlpha = 0.14f,
+                            accentTint = AimobixColors.ConnectedGreen,
+                            borderWidth = 1.dp,
+                            tintColor = Color(0xFF0A241A),
+                            tintAlpha = 0.55f,
+                        )
+                        .clickable { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onWatchAd() }
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(text = "⏱", fontSize = 11.sp)
+                    Text(
+                        text = if (sessionActive) sessionTimeLabel else (if (language == AppLanguage.FA) "زمان تمام شد" else "No time left"),
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = AimobixColors.TextPrimary,
+                    )
+                    Text(
+                        text = if (language == AppLanguage.FA) "· +۳۰ دقیقه با تبلیغ" else "· +30 min with an ad",
+                        fontSize = 10.sp,
+                        color = AimobixColors.TextSecondary,
+                    )
                 }
             }
 
