@@ -664,7 +664,7 @@ class AimobixUnitTest {
         // Without a resolved endpoint the WireGuard resolver must NOT pretend a
         // DoH/DoT URL works — it falls back to 10.2.0.1.
         val dohPolicy = GlobalVpnPolicy(
-            dnsConfig = DnsConfig(mode = DnsMode.DOH, presetId = "cloudflare_doh")
+            dnsConfig = DnsConfig(mode = DnsMode.DOH, presetId = "doh_cf")
         )
         ProtonConfigBuilder.encryptedDnsAddresses = emptyList()
         assertEquals(listOf("10.2.0.1"), ProtonConfigBuilder.resolveDnsList(dohPolicy))
