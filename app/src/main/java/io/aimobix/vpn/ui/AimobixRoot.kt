@@ -95,6 +95,7 @@ import io.aimobix.vpn.ui.components.MethodSettingsSheet
 import io.aimobix.vpn.ui.components.MozillaBrowserSignIn
 import io.aimobix.vpn.ui.components.MozillaAccountsDialog
 import io.aimobix.vpn.ui.components.MozillaSignInDialog
+import io.aimobix.vpn.ui.components.LionSounds
 import io.aimobix.vpn.ui.components.MethodsRibbon
 import io.aimobix.vpn.ui.components.ProtonAccessFlowOverlay
 import io.aimobix.vpn.ui.components.ProtonAccessStep
@@ -300,6 +301,16 @@ fun AimobixRoot(
     }
 
     val isConnected = vpnState.phase == ConnectionPhase.CONNECTED
+
+    // Connection sounds: the chosen chime on CONNECTED, a short fall on
+    // DISCONNECTED/ERROR. Each transition plays once (the phase is the key).
+    LaunchedEffect(vpnState.phase) {
+        when (vpnState.phase) {
+            ConnectionPhase.CONNECTED -> LionSounds.playConnect(context)
+            ConnectionPhase.DISCONNECTED, ConnectionPhase.ERROR -> LionSounds.playDisconnect(context)
+            else -> Unit
+        }
+    }
 
     fun leaveSettingsToHome() {
         methodsOpen = false

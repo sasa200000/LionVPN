@@ -100,6 +100,8 @@ import io.aimobix.vpn.ui.components.NeonDanceStore
 import io.aimobix.vpn.ui.components.rememberNeonEnabled
 import io.aimobix.vpn.ui.components.rememberNeonShape
 import io.aimobix.vpn.ui.components.rememberNeonTick
+import io.aimobix.vpn.ui.components.LionSounds
+import io.aimobix.vpn.ui.components.rememberSoundSettings
 import io.aimobix.vpn.ui.strings.AimobixCopy
 import io.aimobix.vpn.ui.theme.AimobixColors
 import io.aimobix.vpn.ui.theme.AimobixThemePalette
@@ -174,6 +176,7 @@ fun SettingsScreen(
     var secDns by remember { mutableStateOf(false) }
     var secLogs by remember { mutableStateOf(false) }
     var secNeon by remember { mutableStateOf(false) }
+    var secSounds by remember { mutableStateOf(false) }
 
     var installedApps by remember { mutableStateOf<List<InstalledAppInfo>>(emptyList()) }
     var loadingApps by remember { mutableStateOf(false) }
@@ -630,6 +633,76 @@ fun SettingsScreen(
                     fontSize = 10.5.sp,
                     lineHeight = 15.sp,
                     color = AimobixColors.TextSecondary,
+                )
+            }
+        }
+
+        // 2c. Connection sounds: master switch, chime picker with previews and a
+        // separate switch for the disconnect tone.
+        val (soundOn, soundKey, disconnectOn) = rememberSoundSettings()
+        val soundCtx = LocalContext.current
+        val soundsFa = settings.language == AppLanguage.FA
+        AccordionSettingsCard(
+            title = if (soundsFa) "صدای اتصال" else "Connection sounds",
+            summary = when {
+                !soundOn -> if (soundsFa) "خاموش" else "Off"
+                else -> LionSounds.ConnectSounds.firstOrNull { it.key == soundKey }?.let {
+                    if (soundsFa) it.labelFa else it.labelEn
+                } ?: ""
+            },
+            expanded = secSounds,
+            onToggle = { secSounds = !secSounds },
+        ) {
+            ToggleRow(
+                badge = { RoutingGlassBadge(size = 36.dp) },
+                title = if (soundsFa) "صدا هنگام اتصال" else "Sound on connect",
+                subtitle = if (soundsFa) "هنگام وصل شدن یک نغمه پخش می‌شود." else "Play a chime when the tunnel connects.",
+                checked = soundOn,
+                onCheckedChange = { LionSounds.setEnabled(soundCtx, it) },
+            )
+            if (soundOn) {
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = if (soundsFa) "انتخاب صدا (برای شنیدن، لمس کن)" else "Pick a sound (tap to hear it)",
+                    fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = AimobixColors.TextPrimary,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    LionSounds.ConnectSounds.forEachIndexed { idx, snd ->
+                        val isPicked = snd.key == soundKey
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (isPicked) AimobixColors.AmberMid.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.05f))
+                                .border(0.8.dp, if (isPicked) AimobixColors.AmberMid.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.12f), RoundedCornerShape(14.dp))
+                                .clickable {
+                                    LionSounds.setConnectSound(soundCtx, snd)
+                                    LionSounds.playConnect(soundCtx, idx)
+                                }
+                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = if (soundsFa) snd.labelFa else snd.labelEn,
+                                fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold,
+                                color = if (isPicked) AimobixColors.AmberGold else AimobixColors.TextPrimary,
+                            )
+                            Text(
+                                text = if (isPicked) (if (soundsFa) "پخش ▸ انتخاب‌شده" else "▶ Selected") else "▸",
+                                fontSize = 11.sp, color = AimobixColors.TextSecondary,
+                            )
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(14.dp))
+                ToggleRow(
+                    badge = { RoutingGlassBadge(size = 36.dp) },
+                    title = if (soundsFa) "صدا هنگام قطع شدن" else "Sound on disconnect",
+                    subtitle = if (soundsFa) "یک نغمهٔ کوتاه نزولی وقت قطع اتصال." else "A short falling tone when the tunnel drops.",
+                    checked = disconnectOn,
+                    onCheckedChange = { LionSounds.setDisconnectEnabled(soundCtx, it) },
                 )
             }
         }
