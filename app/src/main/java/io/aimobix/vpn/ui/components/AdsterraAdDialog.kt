@@ -1,11 +1,7 @@
 package io.aimobix.vpn.ui.components
 
-import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.webkit.WebResourceRequest
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -36,7 +32,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import io.aimobix.vpn.model.AppLanguage
@@ -63,8 +58,28 @@ fun AdsterraAdDialog(
     if (!visible) return
     val isFa = language == AppLanguage.FA
     var loaded by remember(visible) { mutableStateOf(false) }
-    var failed by remember(visible) { mutableStateOf(false) }
     var left by remember(visible) { mutableIntStateOf(seconds) }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+
+    // Open the ad in the real browser: an Adsterra Direct Link is built for a
+    // browser (redirects, popunder, anti-bot JS). Inside a WebView it renders an
+    // empty white page, so the ad is launched as a normal ACTION_VIEW intent
+    // while this dialog keeps the countdown and the reward button.
+    LaunchedEffect(visible) {
+        if (!visible) return@LaunchedEffect
+        val opened = runCatching {
+            ctx.startActivity(
+                Intent(Intent.ACTION_VIEW, Uri.parse(adUrl)).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                },
+            )
+        }.isSuccess
+        if (opened) {
+            loaded = true
+        } else {
+            onFailed(if (isFa) "مرورگری برای باز کردن تبلیغ پیدا نشد" else "No browser to open the ad")
+        }
+    }
 
     LaunchedEffect(loaded) {
         if (!loaded) return@LaunchedEffect
@@ -124,75 +139,32 @@ fun AdsterraAdDialog(
             }
 
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                if (!failed) {
-                    AndroidView(
-                        modifier = Modifier.fillMaxSize(),
-                        factory = { ctx: Context ->
-                            WebView(ctx).apply {
-                                settings.javaScriptEnabled = true
-                                settings.domStorageEnabled = true
-                                settings.loadWithOverviewMode = true
-                                settings.useWideViewPort = true
-                                settings.setSupportMultipleWindows(false)
-                                settings.javaScriptCanOpenWindowsAutomatically = false
-                                settings.mediaPlaybackRequiresUserGesture = true
-                                webViewClient = object : WebViewClient() {
-                                    override fun onPageFinished(view: WebView?, url: String?) {
-                                        loaded = true
-                                    }
-
-                                    override fun onReceivedError(
-                                        view: WebView?,
-                                        request: WebResourceRequest?,
-                                        error: android.webkit.WebResourceError?,
-                                    ) {
-                                        // Only the main frame matters; ad iframes fail all the time.
-                                        if (request?.isForMainFrame == true) {
-                                            failed = true
-                                            onFailed(error?.description?.toString().orEmpty().ifBlank { "load error" })
-                                        }
-                                    }
-
-                                    override fun shouldOverrideUrlLoading(
-                                        view: WebView?,
-                                        request: WebResourceRequest?,
-                                    ): Boolean {
-                                        val url = request?.url?.toString().orEmpty()
-                                        // Keep http(s) inside the WebView; hand app-scheme
-                                        // links (intent:, market:) to the system, block the rest.
-                                        if (url.startsWith("http")) return false
-                                        return try {
-                                            view?.context?.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                                            true
-                                        } catch (_: Exception) {
-                                            true
-                                        }
-                                    }
-                                }
-                                loadUrl(adUrl)
-                            }
-                        },
+                Column(
+                    modifier = Modifier.fillMaxSize().padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Text(text = "🦁", fontSize = 54.sp)
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Text(
+                        text = if (isFa)
+                            "تبلیغ در مرورگر باز شد. بعد از دیدن آن، به این صفحه برگرد و دکمهٔ زیر را بزن."
+                        else
+                            "The ad opened in your browser. Come back after watching it and tap the button below.",
+                        fontSize = 13.sp,
+                        lineHeight = 20.sp,
+                        color = AimobixColors.TextSecondary,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     )
-                } else {
-                    Column(
-                        modifier = Modifier.fillMaxSize().padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Text(
-                            text = if (isFa) "تبلیغ بارگذاری نشد" else "The ad could not load",
-                            fontSize = 13.sp,
-                            color = AimobixColors.ErrorRed,
-                        )
-                    }
                 }
-                if (!loaded && !failed) {
+                if (!loaded) {
                     CircularProgressIndicator(
                         modifier = Modifier.align(Alignment.Center),
                         color = AimobixColors.AmberMid,
                     )
                 }
             }
+
 
             // Reward bar
             Box(
