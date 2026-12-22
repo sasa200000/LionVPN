@@ -656,15 +656,22 @@ class AimobixUnitTest {
 
         val proton = MethodRegistry.engineFor(ProtonEngine.ID).capabilities
         assertFalse(proton.supportsCustomAdBlockList)
-        assertFalse(proton.supportsEncryptedDns)
+        // DoT/DoH are honored by resolving the encrypted endpoint to a numeric address.
+        assertTrue(proton.supportsEncryptedDns)
         assertTrue(proton.hasBuiltInAdFilter)
         assertTrue(proton.supportsSplitTunnel)
 
-        // Proton WireGuard resolver must NOT pretend DoH/DoT URLs work — falls back to 10.2.0.1.
+        // Without a resolved endpoint the WireGuard resolver must NOT pretend a
+        // DoH/DoT URL works — it falls back to 10.2.0.1.
         val dohPolicy = GlobalVpnPolicy(
             dnsConfig = DnsConfig(mode = DnsMode.DOH, presetId = "cloudflare_doh")
         )
+        ProtonConfigBuilder.encryptedDnsAddresses = emptyList()
         assertEquals(listOf("10.2.0.1"), ProtonConfigBuilder.resolveDnsList(dohPolicy))
+        // With the endpoint resolved, that numeric address is what the tunnel gets.
+        ProtonConfigBuilder.encryptedDnsAddresses = listOf("1.0.0.1")
+        assertEquals(listOf("1.0.0.1"), ProtonConfigBuilder.resolveDnsList(dohPolicy))
+        ProtonConfigBuilder.encryptedDnsAddresses = emptyList()
 
         // Numeric IPv4 DNS IS genuinely honored by Proton WireGuard.
         val ipv4Policy = GlobalVpnPolicy(
