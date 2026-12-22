@@ -783,8 +783,11 @@ fun SettingsScreen(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 DnsMode.entries.forEach { mode ->
+                    // DoT/DoH are honored by every tunnel: Lantern/Sing-box resolve
+                    // them in the DNS layer, WireGuard methods (Proton) resolve the
+                    // endpoint's numeric address before building the tunnel.
                     val modeSupported = when (mode) {
-                        DnsMode.DOT, DnsMode.DOH -> caps.supportsEncryptedDns
+                        DnsMode.DOT, DnsMode.DOH -> true
                         DnsMode.IPV4 -> caps.supportsCustomIpDns
                         DnsMode.IPV6 -> caps.supportsCustomIpDns && caps.supportsIpv6Dns
                         else -> true

@@ -32,6 +32,9 @@ import javax.net.ssl.SSLSocketFactory
  *  - Supports AUTO (method default), DNS-over-TLS (RFC 7858 port 853),
  *    DNS-over-HTTPS (RFC 8484 POST application/dns-message), IPv4 (UDP/TCP 53),
  *    and IPv6 (UDP/TCP 53), including 1-or-2 custom IPv4/IPv6 fields.
+ *  - DoT/DoH are also honored by WireGuard methods (Proton): the TUN builder can
+ *    only take numeric resolvers, so the encrypted endpoint is resolved here and
+ *    its numeric address handed to the tunnel (see [encryptedEndpointAddresses]).
  *  - Enforces global [AdBlockRepository] instantly at the DNS layer (RFC 1035 NXDOMAIN)
  *    with zero extra round-trip when ads are blocked.
  *  - Logs every DNS mode change, test result, error, and fallback live into [AppLog].
@@ -80,6 +83,33 @@ object GlobalDnsResolver {
      * Resolves a raw RFC 1035 DNS packet using the configured custom DNS mode (DoT/DoH/IPv4/IPv6).
      * Returns `null` when mode is [DnsMode.AUTO] so caller delegates to the method/OS default.
      */
+    /**
+     * Numeric resolver addresses for a DoT/DoH configuration, resolved against
+     * the live network. Lets WireGuard-style tunnels (which can only push
+     * numeric `DNS =` values) honor an encrypted-DNS choice: the tunnel then
+     * sends plain DNS to that address, which is the encrypted resolver's own
+     * A/AAAA record. Returns null for AUTO or plain-IP modes.
+     */
+    suspend fun encryptedEndpointAddresses(
+        config: DnsConfig,
+        network: Network? = null,
+    ): List<String>? = withContext(Dispatchers.IO) {
+        val (mode, endpoints) = DnsConfigHelper.activeEndpoints(config)
+        if (mode != DnsMode.DOT && mode != DnsMode.DOH) return@withContext null
+        val host = endpoints.firstOrNull()?.let {
+            if (mode == DnsMode.DOT) DnsConfigHelper.normalizeDotHost(it) else DnsConfigHelper.normalizeDohUrl(it)
+        }.orEmpty()
+        if (host.isEmpty()) return@withContext null
+        val out = LinkedHashSet<String>()
+        runCatching {
+            val addrs = if (network != null) network.getAllByName(host) else InetAddress.getAllByName(host)
+            addrs.forEach { a -> a.hostAddress?.let { ip -> if (ip.isNotBlank()) out.add(ip) } }
+        }.onFailure { e ->
+            AppLog.warn(LogCategory.DNS, "Could not resolve ${mode.name} endpoint $host: ${e.message}")
+        }
+        if (out.isEmpty()) null else out.toList()
+    }
+
     fun exchangeIfCustom(message: ByteArray, network: Network?): ByteArray? {
         val config = activeConfig
         val (mode, endpoints) = DnsConfigHelper.activeEndpoints(config)

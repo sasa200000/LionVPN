@@ -66,7 +66,9 @@ class ProtonEngine : VpnMethodEngine {
 
     override val capabilities: MethodCapabilities = MethodCapabilities(
         supportsCustomAdBlockList = false, // WireGuard (:proton) has no sing-box rule-set engine; use NetShield instead
-        supportsEncryptedDns = false,      // Raw WireGuard DNS field accepts IPv4/IPv6 addresses only, not DoT/DoH
+        // DoT/DoH are honored: the endpoint is resolved to its numeric address
+        // before the tunnel is built (WireGuard's DNS field takes numbers only).
+        supportsEncryptedDns = true,
         supportsIpv6Dns = true,
         supportsSplitTunnel = true,
         supportsAutoMtu = true,
@@ -329,6 +331,12 @@ class ProtonEngine : VpnMethodEngine {
             }
 
             val mtu = computeMtu(ctx, policy.protonSettings)
+            // A DoT/DoH choice cannot go into WireGuard's numeric DNS field, so
+            // resolve the encrypted resolver's own address first.
+            ProtonConfigBuilder.encryptedDnsAddresses =
+                io.aimobix.vpn.engine.core.GlobalDnsResolver
+                    .encryptedEndpointAddresses(policy.dnsConfig)
+                    .orEmpty()
             val (dnsMode, _) = DnsConfigHelper.activeEndpoints(policy.dnsConfig)
             val resolvedDns = ProtonConfigBuilder.resolveDnsList(policy)
             AppLog.info(

@@ -324,7 +324,20 @@ fun MozillaSignInDialog(
                                 val id = st.id
                                 engine?.signInAnswer(ctx, id, answerText.trim())
                                     ?.onSuccess { signIn = it; answerText = "" }
-                                    ?.onFailure { lastError = it.message.orEmpty() }
+                                    ?.onFailure { failure ->
+                                        lastError = failure.message.orEmpty()
+                                        // The core answers 409 "this sign-in is not waiting for input"
+                                        // when the flow moved on or its deadline passed while the
+                                        // person was solving the CAPTCHA. Restart it so a fresh
+                                        // challenge appears instead of a dead dialog.
+                                        if (lastError.contains("not waiting for input", ignoreCase = true) &&
+                                            email.isNotBlank() && password.isNotBlank()
+                                        ) {
+                                            engine?.signInStart(ctx, email.trim(), password)
+                                                ?.onSuccess { signIn = it; answerText = ""; lastError = "" }
+                                                ?.onFailure { lastError = it.message.orEmpty() }
+                                        }
+                                    }
                                 busy = false
                             }
                         },

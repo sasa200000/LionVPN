@@ -309,15 +309,26 @@ object ProtonConfigBuilder {
         "VN" to "Vietnam", "ZA" to "South Africa",
     )
 
+    /**
+     * Numeric addresses of the chosen DoT/DoH resolver, resolved by
+     * [io.aimobix.vpn.engine.core.GlobalDnsResolver] right before the tunnel is
+     * built. WireGuard's `[Interface] DNS` field accepts numbers only, so this
+     * is how an encrypted-DNS choice reaches the tunnel.
+     */
+    @Volatile
+    var encryptedDnsAddresses: List<String> = emptyList()
+
     fun resolveDnsList(policy: GlobalVpnPolicy): List<String> {
         val (mode, endpoints) = DnsConfigHelper.activeEndpoints(policy.dnsConfig)
         return when (mode) {
             DnsMode.IPV4, DnsMode.IPV6 -> {
                 if (endpoints.isNotEmpty()) endpoints else listOf(PROTON_DEFAULT_DNS)
             }
-            // WireGuard `[Interface] DNS` accepts numeric IPv4/IPv6 only — never DoT/DoH URLs.
-            // Settings UI locks DoT/DoH while Proton is selected; fall back honestly to Proton's resolver.
-            DnsMode.DOH, DnsMode.DOT, DnsMode.AUTO -> listOf(PROTON_DEFAULT_DNS)
+            DnsMode.DOH, DnsMode.DOT -> {
+                // The encrypted resolver's own numeric address (resolved at connect time).
+                if (encryptedDnsAddresses.isNotEmpty()) encryptedDnsAddresses else listOf(PROTON_DEFAULT_DNS)
+            }
+            DnsMode.AUTO -> listOf(PROTON_DEFAULT_DNS)
         }
     }
 

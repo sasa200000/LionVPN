@@ -75,6 +75,9 @@ class TorTransportService : Service() {
         var failure: Exception? = null
         for (name in active.asReversed()) try { controller?.stop(name) } catch (e: Exception) { failure = e }
         active.clear()
+        // Drop the gomobile Controller too: it holds Go refs, and reusing it after
+        // a stop is what makes gomobile throw "trackGoRef called with Java refnum".
+        controller = null
         failure?.let { throw it }
     }
 

@@ -276,7 +276,7 @@ fun MethodsRibbon(
                                     modifier = Modifier
                                         .size(26.dp)
                                         .clip(CircleShape)
-                                        .background(AimobixColors.AmberMid),
+                                        .background(NeonDanceStore.colorAt(rememberNeonTick(), index + 2)),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Icon(
