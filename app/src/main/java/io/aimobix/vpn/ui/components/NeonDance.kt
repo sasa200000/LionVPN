@@ -2,6 +2,11 @@ package io.aimobix.vpn.ui.components
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -9,8 +14,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -18,7 +21,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -159,22 +161,22 @@ fun rememberNeonShape(): NeonDanceStore.NeonShape {
     return NeonDanceStore.shape.value
 }
 
-/** Continuous rotation progress (0f..1f) for the sweeping highlight. */
+/** Continuous rotation angle for the sweeping highlight (0f..360f). */
 @Composable
 fun rememberNeonSweep(): Float {
-    val transition = androidx.compose.animation.core.rememberInfiniteTransition(label = "neonSweep")
-    val v by transition.animateFloat(
+    val transition = rememberInfiniteTransition(label = "neonSweep")
+    val angle by transition.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
-        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
-            animation = androidx.compose.animation.core.tween(
+        animationSpec = infiniteRepeatable(
+            animation = tween(
                 durationMillis = 3200,
-                easing = androidx.compose.animation.core.LinearEasing,
+                easing = LinearEasing,
             ),
         ),
         label = "neonSweepAngle",
     )
-    return v
+    return angle
 }
 
 /** Outline path for the selected shape, inset so the stroke stays inside. */
