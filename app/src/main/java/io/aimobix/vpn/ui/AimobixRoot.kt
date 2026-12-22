@@ -564,9 +564,6 @@ fun AimobixRoot(
                                 protonAccountOpen = true
                             },
                             onOpenMethods = { methodsOpen = true },
-                            onGitHubClick = { onOpenExternalUrl(AimobixLinks.GITHUB_URL) },
-                            onTelegramClick = { onOpenExternalUrl(AimobixLinks.TELEGRAM_URL) },
-                            onYouTubeClick = { youtubeChooserOpen = true },
                         )
 
                         AppScreen.SETTINGS -> SettingsScreen(

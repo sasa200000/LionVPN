@@ -43,7 +43,14 @@ class TorEngine : VpnMethodEngine, TorCountryControl {
         supportsConfigs = false, supportsMethodSettings = true, isAvailable = true,
     )
     override val capabilities = MethodCapabilities(
-        supportsCustomAdBlockList = false, supportsEncryptedDns = false,
+        // DNS: every query in the tunnel goes to 172.19.0.2:53, where
+        // hev-socks5-tunnel answers numeric A queries from its mapdns cache and
+        // forwards the rest over Tor. An encrypted resolver is therefore not
+        // reachable (DoT/DoH need port 853/443 to a specific host), and a
+        // custom numeric resolver would not be used either - stay honest.
+        // AdBlock: the domain rule-set IS enforced for Tor because every query
+        // passes the mapdns hook, so the global filter can be turned on.
+        supportsCustomAdBlockList = true, supportsEncryptedDns = false,
         supportsIpv6Dns = false, supportsSplitTunnel = true, supportsAutoMtu = false,
         supportsCustomIpDns = false,
     )

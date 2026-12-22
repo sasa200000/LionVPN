@@ -30,7 +30,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -41,13 +40,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.aimobix.vpn.engine.proton.ProtonUiState
@@ -61,14 +58,11 @@ import io.aimobix.vpn.service.TelemetrySnapshot
 import io.aimobix.vpn.service.VpnStateBus
 import io.aimobix.vpn.ui.components.ConfigsGlassBadge
 import io.aimobix.vpn.ui.components.ConnectButton
-import io.aimobix.vpn.ui.components.GitHubGlassIcon
 import io.aimobix.vpn.ui.components.LiveTelemetryChart
 import io.aimobix.vpn.ui.components.NeonDanceStore
 import io.aimobix.vpn.ui.components.NeonRing
 import io.aimobix.vpn.ui.components.rememberNeonEnabled
 import io.aimobix.vpn.ui.components.rememberNeonShape
-import io.aimobix.vpn.ui.components.TelegramGlassIcon
-import io.aimobix.vpn.ui.components.YouTubeGlassIcon
 import io.aimobix.vpn.ui.components.glassSurface
 import io.aimobix.vpn.ui.strings.AimobixCopy
 import io.aimobix.vpn.ui.theme.AimobixColors
@@ -111,9 +105,6 @@ fun HomeScreen(
     onOpenProtonAuth: () -> Unit,
     onOpenProtonAccount: () -> Unit,
     onOpenMethods: () -> Unit,
-    onGitHubClick: () -> Unit,
-    onTelegramClick: () -> Unit,
-    onYouTubeClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val haptic = LocalHapticFeedback.current
@@ -200,16 +191,6 @@ fun HomeScreen(
                     ),
                 )
 
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        GitHubGlassIcon(size = 40.dp, onClick = onGitHubClick)
-                        TelegramGlassIcon(size = 40.dp, onClick = onTelegramClick)
-                        YouTubeGlassIcon(size = 40.dp, onClick = onYouTubeClick)
-                    }
-                }
             }
 
             Spacer(modifier = Modifier.weight(0.28f))
