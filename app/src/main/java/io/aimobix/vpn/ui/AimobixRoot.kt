@@ -95,6 +95,7 @@ import io.aimobix.vpn.ui.components.MethodSettingsSheet
 import io.aimobix.vpn.ui.components.MozillaBrowserSignIn
 import io.aimobix.vpn.ui.components.MozillaAccountsDialog
 import io.aimobix.vpn.ui.components.MozillaSignInDialog
+import io.aimobix.vpn.ui.components.AdsterraAdDialog
 import io.aimobix.vpn.ui.components.HouseAdDialog
 import io.aimobix.vpn.ui.components.LionSounds
 import io.aimobix.vpn.ui.components.SessionClock
@@ -332,22 +333,49 @@ fun AimobixRoot(
             houseAdOpen = true
         })
     }
-    HouseAdDialog(
-        visible = houseAdOpen,
-        language = settings.language,
-        onRewarded = {
-            houseAdOpen = false
-            houseAdReward?.invoke()
-            houseAdReward = null
-            houseAdFail = null
-        },
-        onClosed = {
-            houseAdOpen = false
-            houseAdFail?.invoke(if (settings.language == AppLanguage.FA) "تبلیغ کامل دیده نشد" else "Ad was not completed")
-            houseAdReward = null
-            houseAdFail = null
-        },
-    )
+    // Real ad network when configured, the built-in house ad otherwise.
+    if (SessionClock.adUrl.isNotBlank()) {
+        AdsterraAdDialog(
+            visible = houseAdOpen,
+            adUrl = SessionClock.adUrl,
+            language = settings.language,
+            onRewarded = {
+                houseAdOpen = false
+                houseAdReward?.invoke()
+                houseAdReward = null
+                houseAdFail = null
+            },
+            onClosed = {
+                houseAdOpen = false
+                houseAdFail?.invoke(if (settings.language == AppLanguage.FA) "تبلیغ کامل دیده نشد" else "Ad was not completed")
+                houseAdReward = null
+                houseAdFail = null
+            },
+            onFailed = { msg ->
+                houseAdOpen = false
+                houseAdFail?.invoke(msg)
+                houseAdReward = null
+                houseAdFail = null
+            },
+        )
+    } else {
+        HouseAdDialog(
+            visible = houseAdOpen,
+            language = settings.language,
+            onRewarded = {
+                houseAdOpen = false
+                houseAdReward?.invoke()
+                houseAdReward = null
+                houseAdFail = null
+            },
+            onClosed = {
+                houseAdOpen = false
+                houseAdFail?.invoke(if (settings.language == AppLanguage.FA) "تبلیغ کامل دیده نشد" else "Ad was not completed")
+                houseAdReward = null
+                houseAdFail = null
+            },
+        )
+    }
     LaunchedEffect(isConnected, sessionMs == 0L) {
         if (isConnected && sessionMs > 0L) timeUpDismissed = false
     }

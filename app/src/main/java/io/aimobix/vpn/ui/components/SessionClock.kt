@@ -43,6 +43,20 @@ object SessionClock {
     private const val KEY_BUDGET_MS = "budget_ms"
     private const val KEY_TOTAL_WATCHED = "total_ads_watched"
 
+    /**
+     * Direct-Link URL of the ad network (Adsterra zone). When set, the app
+     * shows the real ad in a WebView instead of the built-in house ad.
+     */
+    const val DEFAULT_AD_URL = "https://araplhn.org/4/afb2950ec14b8055bb3f3c43037780e0"
+
+    /** The ad URL actually used; overwritten by [setAdUrl] when needed. */
+    @Volatile
+    var adUrl: String = DEFAULT_AD_URL
+
+    fun setAdUrl(url: String) {
+        adUrl = url.trim()
+    }
+
     /** Plays one rewarded ad; the callback fires only when it was really watched. */
     fun interface AdPlayer {
         fun show(onRewarded: () -> Unit, onFailed: (String) -> Unit)
