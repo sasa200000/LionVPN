@@ -209,6 +209,8 @@ private fun ThemeMiniIconCard(
                 ),
             contentAlignment = Alignment.Center,
         ) {
+            // LionVPN mark, filled with this palette's gradient so each swatch
+            // previews the theme in the app's own colour language.
             Canvas(modifier = Modifier.size(22.dp)) {
                 val fill = Brush.linearGradient(
                     colors = if (palette.id == "custom") listOf(palette.bright, palette.deep)
@@ -218,7 +220,7 @@ private fun ThemeMiniIconCard(
                 )
                 val path = androidx.compose.ui.graphics.Path().apply {
                     fillType = androidx.compose.ui.graphics.PathFillType.EvenOdd
-                    addPath(AimobixLogoVector.unitFullPath)
+                    addPath(LionMarkVector.unitFullPath)
                     val sx = size.width / 100f
                     val sy = size.height / 100f
                     val m = androidx.compose.ui.graphics.Matrix()
