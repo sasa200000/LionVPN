@@ -72,6 +72,13 @@ object SessionClock {
     private val _adsWatched = mutableStateOf(0)
     val adsWatched: State<Int> get() = _adsWatched
 
+    /**
+     * Increments every time a reward lands, so the UI can tell the user how
+     * much was added ("+۳۰ دقیقه") and what the new total is.
+     */
+    private val _rewardTick = mutableStateOf(0)
+    val rewardTick: State<Int> get() = _rewardTick
+
     private val _adPlaying = mutableStateOf(false)
     val adPlaying: State<Boolean> get() = _adPlaying
 
@@ -171,6 +178,7 @@ object SessionClock {
             onRewarded = {
                 _remainingMs.value += AD_REWARD_MINUTES * 60_000L
                 _adsWatched.value += 1
+                _rewardTick.value += 1
                 _adPlaying.value = false
                 save()
                 resumeIfWanted(context)

@@ -379,6 +379,18 @@ fun AimobixRoot(
     LaunchedEffect(isConnected, sessionMs == 0L) {
         if (isConnected && sessionMs > 0L) timeUpDismissed = false
     }
+    // Tell the user what a watched ad actually added, and the new total.
+    val rewardTick = SessionClock.rewardTick.value
+    LaunchedEffect(rewardTick) {
+        if (rewardTick == 0) return@LaunchedEffect
+        val added = SessionClock.AD_REWARD_MINUTES
+        val total = SessionClock.format(SessionClock.remainingMs.value)
+        val msg = if (settings.language == AppLanguage.FA)
+            "+$added دقیقه اضافه شد · زمان باقی‌مانده: $total"
+        else
+            "+$added minutes added · time left: $total"
+        android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_LONG).show()
+    }
     TimeUpDialog(
         visible = isConnected && sessionMs == 0L && !timeUpDismissed && !SessionClock.adPlaying.value,
         language = settings.language,

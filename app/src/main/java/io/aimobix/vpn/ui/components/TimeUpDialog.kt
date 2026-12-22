@@ -107,6 +107,15 @@ fun TimeUpDialog(
                     color = if (remainingMs > 0) AimobixColors.ConnectedGreen else AimobixColors.ErrorRed,
                 )
             }
+            Text(
+                text = if (isFa)
+                    "هر تبلیغی که ببینی ${SessionClock.AD_REWARD_MINUTES} دقیقه به زمانت اضافه می‌کند."
+                else
+                    "Every ad you watch adds ${SessionClock.AD_REWARD_MINUTES} minutes.",
+                fontSize = 10.5.sp,
+                color = AimobixColors.TextSecondary,
+                textAlign = TextAlign.Center,
+            )
             if (adError.isNotBlank()) {
                 Text(
                     text = adError,
