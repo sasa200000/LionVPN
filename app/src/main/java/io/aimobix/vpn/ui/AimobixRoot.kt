@@ -95,7 +95,11 @@ import io.aimobix.vpn.ui.components.MethodSettingsSheet
 import io.aimobix.vpn.ui.components.MozillaBrowserSignIn
 import io.aimobix.vpn.ui.components.MozillaAccountsDialog
 import io.aimobix.vpn.ui.components.MozillaSignInDialog
+import io.aimobix.vpn.ui.components.HouseAdDialog
 import io.aimobix.vpn.ui.components.LionSounds
+import io.aimobix.vpn.ui.components.SessionClock
+import io.aimobix.vpn.ui.components.TimeUpDialog
+import io.aimobix.vpn.ui.components.rememberSessionClock
 import io.aimobix.vpn.ui.components.MethodsRibbon
 import io.aimobix.vpn.ui.components.ProtonAccessFlowOverlay
 import io.aimobix.vpn.ui.components.ProtonAccessStep
@@ -311,6 +315,54 @@ fun AimobixRoot(
             else -> Unit
         }
     }
+
+    // Free-time clock: counts down while connected and pops the "time is up"
+    // sheet at zero, where a rewarded ad adds more minutes.
+    val sessionMs = rememberSessionClock(isConnected)
+    var timeUpDismissed by remember { mutableStateOf(false) }
+    // The built-in house ad is the default rewarded-ad player until a real
+    // ad network replaces it via SessionClock.setAdPlayer(...).
+    var houseAdOpen by remember { mutableStateOf(false) }
+    var houseAdReward by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var houseAdFail by remember { mutableStateOf<((String) -> Unit)?>(null) }
+    LaunchedEffect(Unit) {
+        SessionClock.setAdPlayer(SessionClock.AdPlayer { onRewarded, onFailed ->
+            houseAdReward = onRewarded
+            houseAdFail = onFailed
+            houseAdOpen = true
+        })
+    }
+    HouseAdDialog(
+        visible = houseAdOpen,
+        language = settings.language,
+        onRewarded = {
+            houseAdOpen = false
+            houseAdReward?.invoke()
+            houseAdReward = null
+            houseAdFail = null
+        },
+        onClosed = {
+            houseAdOpen = false
+            houseAdFail?.invoke(if (settings.language == AppLanguage.FA) "تبلیغ کامل دیده نشد" else "Ad was not completed")
+            houseAdReward = null
+            houseAdFail = null
+        },
+    )
+    LaunchedEffect(isConnected, sessionMs == 0L) {
+        if (isConnected && sessionMs > 0L) timeUpDismissed = false
+    }
+    TimeUpDialog(
+        visible = isConnected && sessionMs == 0L && !timeUpDismissed && !SessionClock.adPlaying.value,
+        language = settings.language,
+        remainingMs = sessionMs,
+        adPlaying = SessionClock.adPlaying.value,
+        adError = SessionClock.lastAdError.value,
+        onWatchAd = { SessionClock.watchAdForTime(context) },
+        onDismiss = {
+            timeUpDismissed = true
+            onRequestDisconnect()
+        },
+    )
 
     fun leaveSettingsToHome() {
         methodsOpen = false
