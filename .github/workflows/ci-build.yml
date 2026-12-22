@@ -22,7 +22,7 @@ on:
         type: boolean
         default: true
       publish_release:
-        description: "Publish this build as Aimobix 1.0.0"
+        description: "Publish this build as LionVPN 1.0.0"
         type: boolean
         default: false
 
@@ -39,7 +39,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 100
     steps:
-      - name: Checkout Aimobix
+      - name: Checkout LionVPN
         uses: actions/checkout@v4
 
       - name: Check Mozilla JNI bridge contract
@@ -798,7 +798,7 @@ jobs:
           sample = list(dict.fromkeys(cmake_lines + interesting[:12] + dedup[:8] + dedup[-6:]))
           chunk, cur = [], 0
           for s in sample:
-              short = s.replace("file:///home/runner/work/Aimobix/Aimobix/", "").replace("%", "%25").replace("\r", "")[:180]
+              short = s.replace("file:///home/runner/work/LionVPN/LionVPN/", "").replace("%", "%25").replace("\r", "")[:180]
               if chunk and cur + len(short) > 360:
                   print(f"::error title=Gradle::{' || '.join(chunk)}")
                   chunk, cur = [], 0
@@ -888,9 +888,9 @@ jobs:
           }
 
           Vc="${AIMOBIX_VERSION_CODE}"
-          package_one "/tmp/stage-arm64-v8a.apk"    "Aimobix-arm64-v8a.apk"   "arm64-v8a"          "armeabi-v7a"
-          package_one "/tmp/stage-armeabi-v7a.apk"  "Aimobix-armeabi-v7a.apk" "armeabi-v7a"        "arm64-v8a"
-          package_one "/tmp/stage-universal.apk"    "Aimobix-universal.apk"   "arm64-v8a,armeabi-v7a" ""
+          package_one "/tmp/stage-arm64-v8a.apk"    "LionVPN-arm64-v8a.apk"   "arm64-v8a"          "armeabi-v7a"
+          package_one "/tmp/stage-armeabi-v7a.apk"  "LionVPN-armeabi-v7a.apk" "armeabi-v7a"        "arm64-v8a"
+          package_one "/tmp/stage-universal.apk"    "LionVPN-universal.apk"   "arm64-v8a,armeabi-v7a" ""
 
           (cd dist-apks && sha256sum *.apk lantern-manifest.json > SHA256SUMS.txt)
           cat dist-apks/SHA256SUMS.txt
@@ -903,10 +903,10 @@ jobs:
           set -euo pipefail
           Vc="${{ github.run_number }}"
           TAG="v1.0.0-draft-${Vc}"
-          ARM64="Aimobix-arm64-v8a.apk"
-          V7A="Aimobix-armeabi-v7a.apk"
-          UNIVERSAL="Aimobix-universal.apk"
-          NOTES="Aimobix 1.0.0 — Draft Vc${Vc} (arm64-v8a / armeabi-v7a / universal)"
+          ARM64="LionVPN-arm64-v8a.apk"
+          V7A="LionVPN-armeabi-v7a.apk"
+          UNIVERSAL="LionVPN-universal.apk"
+          NOTES="LionVPN 1.0.0 — Draft Vc${Vc} (arm64-v8a / armeabi-v7a / universal)"
           # Each build has its own draft; never remove an existing release.
           gh release create "${TAG}" \
             "dist-apks/${ARM64}" "dist-apks/${V7A}" "dist-apks/${UNIVERSAL}" \
@@ -922,11 +922,11 @@ jobs:
         run: |
           set -euo pipefail
           gh release create v1.0.0 \
-            dist-apks/Aimobix-arm64-v8a.apk \
-            dist-apks/Aimobix-armeabi-v7a.apk \
-            dist-apks/Aimobix-universal.apk \
+            dist-apks/LionVPN-arm64-v8a.apk \
+            dist-apks/LionVPN-armeabi-v7a.apk \
+            dist-apks/LionVPN-universal.apk \
             dist-apks/SHA256SUMS.txt \
-            --target "${GITHUB_SHA}" --title "Aimobix 1.0.0" --notes ""
+            --target "${GITHUB_SHA}" --title "LionVPN 1.0.0" --notes ""
 
       - name: Upload LionVPN APKs (arm64-v8a, armeabi-v7a, universal)
         uses: actions/upload-artifact@v4
