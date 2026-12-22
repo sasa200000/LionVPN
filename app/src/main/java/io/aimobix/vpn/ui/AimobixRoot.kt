@@ -1179,6 +1179,44 @@ fun AimobixRoot(
 
             // Hide bottom dock while full-screen Proton WebView is visible
             if (!protonAuthOpen) {
+                // Always-visible time counter: the user must know how long the
+                // tunnel can stay up even before connecting. Tapping earns more.
+                val minsLeft = sessionMs / 60_000L
+                val pillColor = when {
+                    sessionMs <= 0L -> Color(0xFFEF4444)
+                    minsLeft < 5 -> AimobixColors.AmberGold
+                    else -> AimobixColors.ConnectedGreen
+                }
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(bottom = 92.dp)
+                        .clip(RoundedCornerShape(percent = 50))
+                        .background(Color(0xE60B0B12))
+                        .border(0.9.dp, pillColor.copy(alpha = 0.55f), RoundedCornerShape(percent = 50))
+                        .clickable { SessionClock.watchAdForTime(context) }
+                        .padding(horizontal = 12.dp, vertical = 5.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(text = "⏱", fontSize = 11.sp)
+                        Text(
+                            text = SessionClock.format(sessionMs),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = pillColor,
+                        )
+                        Text(
+                            text = if (settings.language == AppLanguage.FA) "+۳۰ دقیقه" else "+30 min",
+                            fontSize = 10.sp,
+                            color = AimobixColors.TextSecondary,
+                        )
+                    }
+                }
+
                 CircularBottomDock(
                     currentScreen = currentScreen,
                     methodsOpen = methodsOpen,
