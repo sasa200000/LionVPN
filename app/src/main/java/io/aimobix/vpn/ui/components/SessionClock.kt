@@ -53,7 +53,8 @@ object SessionClock {
     @Volatile
     var adUrl: String = DEFAULT_AD_URL
 
-    fun setAdUrl(url: String) {
+    // Not `setAdUrl`: the `var adUrl` already generates that JVM setter.
+    fun updateAdUrl(url: String) {
         adUrl = url.trim()
     }
 
