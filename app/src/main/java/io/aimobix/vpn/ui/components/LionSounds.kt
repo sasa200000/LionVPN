@@ -27,11 +27,16 @@ import kotlinx.coroutines.launch
  */
 object LionSounds {
 
-    /** One step of a melody: a ToneGenerator tone held for [ms] milliseconds. */
-    private data class Note(val tone: Int, val ms: Int)
-
-    /** A selectable chime. [key] is what gets persisted. */
-    data class Sound(val key: String, val labelFa: String, val labelEn: String, val notes: List<Note>)
+    /**
+     * A selectable chime. [key] is what gets persisted; [notes] are
+     * (ToneGenerator tone, milliseconds) steps played in order.
+     */
+    data class Sound(
+        val key: String,
+        val labelFa: String,
+        val labelEn: String,
+        val notes: List<Pair<Int, Int>>,
+    )
 
     // ToneGenerator tone constants used below (all are short, pleasant UI tones).
     private val ACK = ToneGenerator.TONE_PROP_ACK
@@ -43,28 +48,28 @@ object LionSounds {
     val ConnectSounds: List<Sound> = listOf(
         Sound(
             "soft", "زنگ ملایم", "Soft bell",
-            listOf(Note(ACK, 140), Note(BEEP, 110), Note(ACK, 200)),
+            listOf(ACK to 140, BEEP to 110, ACK to 200),
         ),
         Sound(
             "rise", "صعودی", "Rising",
-            listOf(Note(BEEP, 90), Note(BEEP, 90), Note(BEEP2, 90), Note(ACK, 240)),
+            listOf(BEEP to 90, BEEP to 90, BEEP2 to 90, ACK to 240),
         ),
         Sound(
             "double", "دو ضربه", "Double ping",
-            listOf(Note(BEEP2, 110), Note(BEEP2, 110)),
+            listOf(BEEP2 to 110, BEEP2 to 110),
         ),
         Sound(
             "chime", "چایم", "Chime",
-            listOf(Note(PROMPT, 110), Note(ACK, 130), Note(BEEP2, 160), Note(ACK, 260)),
+            listOf(PROMPT to 110, ACK to 130, BEEP2 to 160, ACK to 260),
         ),
         Sound(
             "deep", "پایین و آرام", "Deep calm",
-            listOf(Note(PROMPT, 180), Note(PROMPT, 180), Note(ACK, 300)),
+            listOf(PROMPT to 180, PROMPT to 180, ACK to 300),
         ),
     )
 
     /** Played when the tunnel drops or an error is shown. */
-    private val DisconnectNotes = listOf(Note(ACK, 120), Note(PROMPT, 120), Note(NACK, 220))
+    private val DisconnectNotes = listOf(ACK to 120, PROMPT to 120, NACK to 220)
 
     const val PREFS_NAME = "lion_sounds"
     const val KEY_ENABLED = "sounds_enabled"
@@ -136,16 +141,18 @@ object LionSounds {
         play(DisconnectNotes)
     }
 
-    private fun play(notes: List<Note>) {
+    private fun play(notes: List<Pair<Int, Int>>) {
         playJob?.cancel()
         playJob = scope.launch {
             val gen = tone ?: runCatching { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 85) }
                 .getOrNull()?.also { tone = it } ?: return@launch
-            synchronized(gen) {
-                for (n in notes) {
-                    runCatching { gen.startTone(n.tone, n.ms) }
-                    delay(n.ms.toLong())
-                }
+            // No lock is held across delay(): a suspended coroutine inside a
+            // synchronized block would block the other callers (and Kotlin
+            // rejects it at compile time). ToneGenerator calls are already
+            // serialised by the single playJob.
+            for ((toneId, ms) in notes) {
+                runCatching { gen.startTone(toneId, ms) }
+                delay(ms.toLong())
             }
         }
     }
