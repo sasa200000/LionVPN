@@ -220,12 +220,21 @@ fun MethodsRibbon(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    methods.forEach { method ->
+                    methods.forEachIndexed { index, method ->
                         val isSelected = method.id == selectedMethodId
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .glassSurface(
+                        // Light-dance ring around every engine row: a new colour
+                        // each second, offset per row so they differ on screen.
+                        NeonRing(
+                            shape = rememberNeonShape(),
+                            enabled = rememberNeonEnabled(),
+                            modifier = Modifier.fillMaxWidth(),
+                            strokeWidth = 1.6.dp,
+                            offset = index + 2,
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .glassSurface(
                                     shape = RoundedCornerShape(22.dp),
                                     topAlpha = if (isSelected) 0.20f else 0.11f,
                                     bottomAlpha = if (isSelected) 0.09f else 0.04f,
@@ -277,6 +286,7 @@ fun MethodsRibbon(
                                         modifier = Modifier.size(15.dp),
                                     )
                                 }
+                            }
                             }
                         }
                     }
