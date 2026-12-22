@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>LionVPN</title>
+<meta name="description" content="LionVPN - fast, private VPN for Android. Lantern, Proton, Mozilla and Tor engines in one app." />
+<style>
+  :root { --bg:#06060a; --card:#0e0e16; --gold:#ffd400; --amber:#ff8a00; --text:#f7f7fa; --muted:#a6a6b8; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { min-height:100vh; background:radial-gradient(1200px 600px at 50% -10%, #1b1406 0%, var(--bg) 55%);
+         color:var(--text); font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;
+         display:flex; flex-direction:column; align-items:center; padding:48px 20px; gap:28px; text-align:center; }
+  .logo { width:132px; height:132px; border-radius:34px; overflow:hidden;
+          box-shadow:0 0 60px rgba(255,212,0,.35), 0 0 120px rgba(255,138,0,.18); border:1px solid rgba(255,212,0,.35); }
+  .logo img { width:100%; height:100%; object-fit:cover; display:block; }
+  h1 { font-size:30px; letter-spacing:.5px;
+       background:linear-gradient(90deg,var(--gold),var(--amber),#ff2d95,#3d8bff,#00e5a8);
+       -webkit-background-clip:text; background-clip:text; color:transparent; }
+  p.lead { max-width:560px; color:var(--muted); line-height:1.9; font-size:15px; }
+  .btns { display:flex; flex-wrap:wrap; gap:12px; justify-content:center; }
+  a.btn { display:inline-flex; align-items:center; gap:8px; padding:13px 24px; border-radius:999px;
+          text-decoration:none; font-weight:700; font-size:14px; transition:transform .15s ease, box-shadow .15s ease; }
+  a.btn:hover { transform:translateY(-2px); }
+  a.primary { background:var(--gold); color:#000; box-shadow:0 8px 30px rgba(255,212,0,.28); }
+  a.ghost { border:1px solid rgba(255,255,255,.18); color:var(--text); }
+  .card { width:100%; max-width:620px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.1);
+          border-radius:22px; padding:22px; text-align:right; }
+  .card h2 { font-size:16px; margin-bottom:12px; color:var(--gold); }
+  ul.feat { list-style:none; display:grid; gap:9px; color:var(--muted); font-size:13.5px; line-height:1.7; }
+  ul.feat li::before { content:"✦ "; color:var(--amber); }
+  footer { color:#5c5c6e; font-size:12px; margin-top:12px; }
+</style>
+</head>
+<body>
+  <div class="logo"><img src="icon.png" alt="LionVPN" /></div>
+  <h1>LionVPN</h1>
+  <p class="lead">
+    اپ VPN اندروید با چند موتور اتصال در یک جا: لنترن، پروتون، موزیلا و تور.
+    رابط فارسی، رقص نور، انتخاب صدا و زمان رایگان روزانه.
+  </p>
+  <div class="btns">
+    <a class="btn primary" href="https://github.com/sasa200000/LionVPN/releases/latest">⬇ دانلود APK</a>
+    <a class="btn ghost" href="https://github.com/sasa200000/LionVPN">مخزن گیت‌هاب</a>
+  </div>
+  <div class="card">
+    <h2>امکانات</h2>
+    <ul class="feat">
+      <li>چند موتور اتصال: Lantern، Proton VPN، Mozilla VPN، Tor</li>
+      <li>انتخاب سرور و تعداد کانفیگ (۶ / ۱۰ / ۱۵ / ۲۰)</li>
+      <li>رقص نور قابل تنظیم با ۶ شکل و کلید خاموش/روشن</li>
+      <li>صدای اتصال و قطع اتصال قابل انتخاب</li>
+      <li>مسدودسازی تبلیغ و DNS سفارشی (DoT / DoH)</li>
+      <li>زمان رایگان روزانه با امکان افزایش زمان</li>
+    </ul>
+  </div>
+  <footer>© 2026 LionVPN — sasa200000</footer>
+</body>
+</html>
