@@ -615,7 +615,14 @@ fun AimobixRoot(
                             onOpenMozillaAccounts = { mozAccountsOpen = true },
                             onConnectToggle = {
                                 showReconnectNotice = false
-                                when (vpnState.phase) {
+                                // No time left: refuse to connect and open the ad
+                                // sheet instead, so a tunnel can never run for
+                                // free past the budget.
+                                val noTime = !SessionClock.hasTimeLeft() &&
+                                    vpnState.phase != ConnectionPhase.CONNECTED &&
+                                    vpnState.phase != ConnectionPhase.CONNECTING
+                                if (noTime) SessionClock.watchAdForTime(context)
+                                else when (vpnState.phase) {
                                     ConnectionPhase.CONNECTED, ConnectionPhase.CONNECTING -> {
                                         if (vpnState.activeMethodId != settings.selectedMethodId)
                                             onRequestConnect(settings.selectedMethodId, settings.smartRouting)
