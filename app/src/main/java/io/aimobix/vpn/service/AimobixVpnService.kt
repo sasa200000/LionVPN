@@ -306,6 +306,8 @@ class AimobixVpnService : VpnService() {
         return START_NOT_STICKY
     }
 
+    private var speedJob: kotlinx.coroutines.Job? = null
+
     private suspend fun startTunnel(methodId: String, policy: GlobalVpnPolicy) {
         val accepted = startGate.runStart(
             onDeclined = { reason ->
@@ -377,6 +379,15 @@ class AimobixVpnService : VpnService() {
                     }
                     promoteForeground(connectedNotificationText(methodId))
                     refreshQuickTile()
+                    // Keep the notification's speed line live (the status bar shows
+                    // it too); one lightweight update per second while connected.
+                    speedJob?.cancel()
+                    speedJob = serviceScope.launch {
+                        while (isActive && VpnStateBus.state.value.phase == ConnectionPhase.CONNECTED) {
+                            delay(1_000)
+                            runCatching { promoteForeground(connectedNotificationText(methodId)) }
+                        }
+                    }
                 }
                 if (!published) {
                     ConnectTrace.record("Start finished after cancel; stopping engine")
@@ -639,7 +650,7 @@ class AimobixVpnService : VpnService() {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_vpn_notification)
             .setContentTitle(getString(R.string.app_name))
-            .setContentText(contentText)
+            .setContentText(liveSpeeds(contentText))
             .setContentIntent(openIntent)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -647,6 +658,31 @@ class AimobixVpnService : VpnService() {
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .addAction(0, getString(R.string.vpn_action_disconnect), stopIntent)
             .build()
+    }
+
+    /**
+     * "↓ 1.2 MB/s  ↑ 340 KB/s" while the tunnel is up (the status bar/collapsed
+     * shade then shows real transfer, which the user asked for), or the plain
+     * status text before traffic exists.
+     */
+    private fun liveSpeeds(statusText: String): String {
+        val snap = LiveTelemetryTracker.snapshot.value
+        if (!snap.isActive) return statusText
+        val down = formatRate(snap.currentRxBps)
+        val up = formatRate(snap.currentTxBps)
+        return "↓ $down  ↑ $up"
+    }
+
+    private fun formatRate(bps: Long): String {
+        if (bps <= 0L) return "0 B/s"
+        val units = arrayOf("B/s", "KB/s", "MB/s", "GB/s")
+        var v = bps.toDouble()
+        var u = 0
+        while (v >= 1024 && u < units.size - 1) {
+            v /= 1024
+            u++
+        }
+        return (if (u == 0) v.toInt().toString() else String.format(java.util.Locale.US, "%.1f", v)) + " " + units[u]
     }
 
     private fun refreshQuickTile() {
