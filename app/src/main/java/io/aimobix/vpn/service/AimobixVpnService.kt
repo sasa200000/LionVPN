@@ -31,6 +31,8 @@ import io.aimobix.vpn.engine.core.SpeedConfigProfile
 import io.aimobix.vpn.model.ConnectionPhase
 import io.aimobix.vpn.model.GlobalVpnPolicy
 import io.aimobix.vpn.model.LogCategory
+import io.aimobix.vpn.ui.components.NeonDanceStore
+import androidx.compose.ui.graphics.toArgb
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.isActive
 import kotlin.coroutines.coroutineContext
@@ -665,16 +667,41 @@ class AimobixVpnService : VpnService() {
     }
 
     /**
-     * "↓ 1.2 MB/s  ↑ 340 KB/s" while the tunnel is up (the status bar/collapsed
-     * shade then shows real transfer, which the user asked for), or the plain
-     * status text before traffic exists.
+     * "↓ 1.2 MB/s  ↑ 340 KB/s" while the tunnel is up, or the plain status text
+     * before traffic exists. The two halves are painted with the light-dance
+     * palette; the notification is rebuilt every second while connected, so the
+     * colours change each second exactly like the ring on the home screen.
+     *
+     * Note: the status-bar icon itself can only be a monochrome small icon -
+     * Android does not allow text or colours there. The dancing colours appear
+     * in the notification text (collapsed shade + expanded view).
      */
-    private fun liveSpeeds(statusText: String): String {
+    private fun liveSpeeds(statusText: String): CharSequence {
         val snap = LiveTelemetryTracker.snapshot.value
         if (!snap.isActive) return statusText
-        val down = formatRate(snap.currentRxBps)
-        val up = formatRate(snap.currentTxBps)
-        return "↓ $down  ↑ $up"
+        NeonDanceStore.ensureLoaded(this)
+        val tick = NeonDanceStore.tick.value
+        val down = "↓ " + formatRate(snap.currentRxBps)
+        val up = "  ↑ " + formatRate(snap.currentTxBps)
+        val text = down + up
+        val span = android.text.SpannableString(text)
+        span.setSpan(
+            android.text.style.ForegroundColorSpan(
+                android.graphics.Color.parseColor("#" + Integer.toHexString(
+                    NeonDanceStore.colorAt(tick, 0).toArgb() and 0xFFFFFF
+                ).padStart(6, '0'))
+            ),
+            0, down.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+        )
+        span.setSpan(
+            android.text.style.ForegroundColorSpan(
+                android.graphics.Color.parseColor("#" + Integer.toHexString(
+                    NeonDanceStore.colorAt(tick, 3).toArgb() and 0xFFFFFF
+                ).padStart(6, '0'))
+            ),
+            down.length, text.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+        )
+        return span
     }
 
     private fun formatRate(bps: Long): String {
