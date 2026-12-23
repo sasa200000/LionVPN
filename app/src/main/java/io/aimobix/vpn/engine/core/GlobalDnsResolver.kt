@@ -67,9 +67,12 @@ object GlobalDnsResolver {
         // make one client's DNS reply appear as the answer to another query.
     }
 
-    /** Returns true if [domain] should be blocked by global AdBlock (and logs safely). */
+    /**
+     * Returns true if [domain] should be blocked: the global AdBlock list, or
+     * the optional adult-content filter (Safe mode) when it is enabled.
+     */
     fun checkAdBlock(domain: String): Boolean {
-        val blocked = AdBlockRepository.shouldBlock(domain)
+        val blocked = AdBlockRepository.shouldBlock(domain) || AdultFilter.shouldBlock(domain)
         if (blocked) {
             val n = blockedLogCount.incrementAndGet()
             if (n <= 15 || n % 25 == 0) {

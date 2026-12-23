@@ -87,6 +87,7 @@ class AimobixVpnService : VpnService() {
         ProtonStore.init(this)
         val settings = preferencesStore.reloadFromDisk()
         GlobalDnsResolver.updateConfig(settings.dnsConfig)
+        io.aimobix.vpn.engine.core.AdultFilter.ensureLoaded(this)
         ensureNotificationChannel(this)
         ConnectTrace.record("Service.onCreate()")
     }

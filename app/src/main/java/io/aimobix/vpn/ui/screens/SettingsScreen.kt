@@ -76,6 +76,7 @@ import io.aimobix.vpn.R
 import io.aimobix.vpn.data.AdBlockRepository
 import io.aimobix.vpn.data.InstalledAppsRepository
 import io.aimobix.vpn.engine.MethodRegistry
+import io.aimobix.vpn.engine.core.AdultFilter
 import io.aimobix.vpn.engine.core.DnsConfigHelper
 import io.aimobix.vpn.engine.core.GlobalDnsResolver
 import io.aimobix.vpn.model.AppLanguage
@@ -179,6 +180,7 @@ fun SettingsScreen(
     var secNeon by remember { mutableStateOf(false) }
     var secSounds by remember { mutableStateOf(false) }
     var secFailover by remember { mutableStateOf(false) }
+    var secAdult by remember { mutableStateOf(false) }
 
     var installedApps by remember { mutableStateOf<List<InstalledAppInfo>>(emptyList()) }
     var loadingApps by remember { mutableStateOf(false) }
@@ -733,6 +735,45 @@ fun SettingsScreen(
                     autoFailover = it
                     MethodFailover.setAutoEnabled(context, it)
                 },
+            )
+        }
+
+        // 2e. Safe mode: keep children away from adult content.
+        var adultFilterOn by remember {
+            mutableStateOf(AdultFilter.isEnabled(context))
+        }
+        AccordionSettingsCard(
+            title = if (settings.language == AppLanguage.FA) "حالت کودک (فیلتر محتوای بزرگسال)" else "Child mode (adult filter)",
+            summary = if (adultFilterOn) {
+                if (settings.language == AppLanguage.FA) "روشن" else "On"
+            } else {
+                if (settings.language == AppLanguage.FA) "خاموش" else "Off"
+            },
+            expanded = secAdult,
+            onToggle = { secAdult = !secAdult },
+        ) {
+            ToggleRow(
+                badge = { RoutingGlassBadge(size = 36.dp) },
+                title = if (settings.language == AppLanguage.FA) "مسدودسازی فیلم/محتوای بزرگسال" else "Block adult content",
+                subtitle = if (settings.language == AppLanguage.FA)
+                    "دامنه‌های شناخته‌شدهٔ محتوای بزرگسال در لایه DNS مسدود می‌شوند. محافظت کامل نیست: کودک با DNS رمزگذاری‌شده یا اپ دیگر می‌تواند دور بزند؛ برای امنیت بیشتر گوشی را با قفل والدین سیستم هم محدود کن."
+                else
+                    "Known adult domains are blocked at the DNS layer. This is not a guarantee: a child can bypass it with encrypted DNS or another app — pair it with the system's parental lock.",
+                checked = adultFilterOn,
+                onCheckedChange = {
+                    adultFilterOn = it
+                    AdultFilter.setEnabled(context, it)
+                },
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = if (settings.language == AppLanguage.FA)
+                    "چند هزار دامنهٔ شناخته‌شده + کلیدواژه‌های رایج. لیست در اپ به‌روزرسانی می‌شود."
+                else
+                    "A built-in list of known domains plus common keywords, updated with the app.",
+                fontSize = 10.5.sp,
+                lineHeight = 15.sp,
+                color = AimobixColors.TextSecondary,
             )
         }
 
