@@ -681,7 +681,12 @@ class AimobixVpnService : VpnService() {
         if (!snap.isActive) return statusText
         NeonDanceStore.ensureLoaded(this)
         val tick = NeonDanceStore.tick.value
-        val down = "↓ " + formatRate(snap.currentRxBps)
+        // Country flag of the connected exit node, right next to the rates.
+        // serverLocation is a display label ("Berlin, Germany"), so the code is
+        // recovered from the text rather than assumed to be a 2-letter ISO id.
+        val flag = io.aimobix.vpn.engine.core.CountryFlags
+            .flagFor(VpnStateBus.state.value.serverLocation)
+        val down = "$flag ↓ " + formatRate(snap.currentRxBps)
         val up = "  ↑ " + formatRate(snap.currentTxBps)
         val text = down + up
         val span = android.text.SpannableString(text)
