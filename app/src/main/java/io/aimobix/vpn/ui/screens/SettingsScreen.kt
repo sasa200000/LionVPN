@@ -768,9 +768,9 @@ fun SettingsScreen(
             Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = if (settings.language == AppLanguage.FA)
-                    "چند هزار دامنهٔ شناخته‌شده + کلیدواژه‌های رایج. لیست در اپ به‌روزرسانی می‌شود."
+                    "حدود ۹۵۰٬۰۰۰ دامنهٔ شناخته‌شده + کلیدواژه‌های رایج برای دامنه‌های جدید. فیلتر در لایه DNS اعمال می‌شود."
                 else
-                    "A built-in list of known domains plus common keywords, updated with the app.",
+                    "About 950,000 known domains plus keyword heuristics for new ones. Enforced at the DNS layer.",
                 fontSize = 10.5.sp,
                 lineHeight = 15.sp,
                 color = AimobixColors.TextSecondary,

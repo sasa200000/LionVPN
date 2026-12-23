@@ -47,6 +47,10 @@ object GlobalDnsResolver {
     @Volatile
     private var activeConfig: DnsConfig = DnsConfig()
 
+    /** Set by the VPN service so the adult filter can read its bundled list. */
+    @Volatile
+    var appContextForSafety: android.content.Context? = null
+
     private val loggedQueries = AtomicInteger(0)
     private val blockedLogCount = AtomicInteger(0)
 
@@ -72,7 +76,8 @@ object GlobalDnsResolver {
      * the optional adult-content filter (Safe mode) when it is enabled.
      */
     fun checkAdBlock(domain: String): Boolean {
-        val blocked = AdBlockRepository.shouldBlock(domain) || AdultFilter.shouldBlock(domain)
+        val blocked = AdBlockRepository.shouldBlock(domain) ||
+            AdultFilter.shouldBlock(domain, appContextForSafety)
         if (blocked) {
             val n = blockedLogCount.incrementAndGet()
             if (n <= 15 || n % 25 == 0) {

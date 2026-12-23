@@ -88,6 +88,7 @@ class AimobixVpnService : VpnService() {
         val settings = preferencesStore.reloadFromDisk()
         GlobalDnsResolver.updateConfig(settings.dnsConfig)
         io.aimobix.vpn.engine.core.AdultFilter.ensureLoaded(this)
+        io.aimobix.vpn.engine.core.GlobalDnsResolver.appContextForSafety = this
         ensureNotificationChannel(this)
         ConnectTrace.record("Service.onCreate()")
     }
