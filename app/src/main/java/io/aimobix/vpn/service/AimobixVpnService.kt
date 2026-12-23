@@ -89,6 +89,10 @@ class AimobixVpnService : VpnService() {
         GlobalDnsResolver.updateConfig(settings.dnsConfig)
         io.aimobix.vpn.engine.core.AdultFilter.ensureLoaded(this)
         io.aimobix.vpn.engine.core.GlobalDnsResolver.appContextForSafety = this
+        // The free-time clock must tick even when no screen is open, otherwise
+        // the budget would stop decreasing while the tunnel keeps running.
+        io.aimobix.vpn.ui.components.SessionClock.ensureLoaded(this)
+        io.aimobix.vpn.ui.components.SessionClock.startCounting(this)
         ensureNotificationChannel(this)
         ConnectTrace.record("Service.onCreate()")
     }
@@ -682,7 +686,10 @@ class AimobixVpnService : VpnService() {
         val snap = LiveTelemetryTracker.snapshot.value
         if (!snap.isActive) return statusText
         NeonDanceStore.ensureLoaded(this)
-        val tick = NeonDanceStore.tick.value
+        // Colour step from the wall clock, not from the shared ticker: the
+        // notification is rebuilt in the service and must change colour every
+        // second even when no Compose frame is running to advance the ticker.
+        val tick = ((System.currentTimeMillis() / 1000L) % 100_000L).toInt()
         // Country flag of the connected exit node, right next to the rates.
         // serverLocation is a display label ("Berlin, Germany"), so the code is
         // recovered from the text rather than assumed to be a 2-letter ISO id.
@@ -690,7 +697,9 @@ class AimobixVpnService : VpnService() {
             .flagFor(VpnStateBus.state.value.serverLocation)
         val down = "$flag ↓ " + formatRate(snap.currentRxBps)
         val up = "  ↑ " + formatRate(snap.currentTxBps)
-        val text = down + up
+        val left = io.aimobix.vpn.ui.components.SessionClock.remainingMs.value
+        val timer = "  ·  ⏱ " + io.aimobix.vpn.ui.components.SessionClock.format(left)
+        val text = down + up + timer
         val span = android.text.SpannableString(text)
         span.setSpan(
             android.text.style.ForegroundColorSpan(
@@ -706,7 +715,15 @@ class AimobixVpnService : VpnService() {
                     NeonDanceStore.colorAt(tick, 3).toArgb() and 0xFFFFFF
                 ).padStart(6, '0'))
             ),
-            down.length, text.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+            down.length, down.length + up.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+        )
+        span.setSpan(
+            android.text.style.ForegroundColorSpan(
+                android.graphics.Color.parseColor("#" + Integer.toHexString(
+                    NeonDanceStore.colorAt(tick, 5).toArgb() and 0xFFFFFF
+                ).padStart(6, '0'))
+            ),
+            down.length + up.length, text.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
         )
         return span
     }
