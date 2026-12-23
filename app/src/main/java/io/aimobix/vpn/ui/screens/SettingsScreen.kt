@@ -88,6 +88,7 @@ import io.aimobix.vpn.model.InstalledAppInfo
 import io.aimobix.vpn.model.LogCategory
 import io.aimobix.vpn.model.LogLevel
 import io.aimobix.vpn.service.AppLog
+import io.aimobix.vpn.service.MethodFailover
 import io.aimobix.vpn.service.VpnStateBus
 import io.aimobix.vpn.ui.components.GlassToggleSwitch
 import io.aimobix.vpn.ui.components.GlobeGlassBadge
@@ -177,6 +178,7 @@ fun SettingsScreen(
     var secLogs by remember { mutableStateOf(false) }
     var secNeon by remember { mutableStateOf(false) }
     var secSounds by remember { mutableStateOf(false) }
+    var secFailover by remember { mutableStateOf(false) }
 
     var installedApps by remember { mutableStateOf<List<InstalledAppInfo>>(emptyList()) }
     var loadingApps by remember { mutableStateOf(false) }
@@ -705,6 +707,33 @@ fun SettingsScreen(
                     onCheckedChange = { LionSounds.setDisconnectEnabled(soundCtx, it) },
                 )
             }
+        }
+
+        // 2d. Automatic engine failover: if one method is blocked, try the next.
+        var autoFailover by remember { mutableStateOf(MethodFailover.isAutoEnabled(context)) }
+        AccordionSettingsCard(
+            title = if (settings.language == AppLanguage.FA) "اتصال هوشمند (تعویض خودکار موتور)" else "Smart connect (auto engine switch)",
+            summary = if (autoFailover) {
+                if (settings.language == AppLanguage.FA) "روشن" else "On"
+            } else {
+                if (settings.language == AppLanguage.FA) "خاموش" else "Off"
+            },
+            expanded = secFailover,
+            onToggle = { secFailover = !secFailover },
+        ) {
+            ToggleRow(
+                badge = { RoutingGlassBadge(size = 36.dp) },
+                title = if (settings.language == AppLanguage.FA) "اگر موتور فعلی وصل نشد، بعدی را امتحان کن" else "Try the next engine if this one fails",
+                subtitle = if (settings.language == AppLanguage.FA)
+                    "وقتی یک روش مسدود یا کند است، اپ خودکار لنترن/پروتون/موزیلا/تور را به ترتیب امتحان می‌کند تا یکی وصل شود."
+                else
+                    "When a method is blocked or slow, the app tries Lantern/Proton/Mozilla/Tor in order until one connects.",
+                checked = autoFailover,
+                onCheckedChange = {
+                    autoFailover = it
+                    MethodFailover.setAutoEnabled(context, it)
+                },
+            )
         }
 
         // 3. Global Block ads & spam filter (locked transparently when active method does not run Aimobix's rule-set!)

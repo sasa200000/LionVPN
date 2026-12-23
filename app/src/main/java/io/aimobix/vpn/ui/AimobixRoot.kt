@@ -97,6 +97,7 @@ import io.aimobix.vpn.ui.components.MozillaAccountsDialog
 import io.aimobix.vpn.ui.components.MozillaSignInDialog
 import io.aimobix.vpn.ui.components.AdsterraAdDialog
 import io.aimobix.vpn.ui.components.HouseAdDialog
+import io.aimobix.vpn.service.MethodFailover
 import io.aimobix.vpn.ui.components.LionSounds
 import io.aimobix.vpn.ui.components.SessionClock
 import io.aimobix.vpn.ui.components.TimeUpDialog
@@ -633,8 +634,9 @@ fun AimobixRoot(
                                 val noTime = !SessionClock.hasTimeLeft() &&
                                     vpnState.phase != ConnectionPhase.CONNECTED &&
                                     vpnState.phase != ConnectionPhase.CONNECTING
-                                if (noTime) SessionClock.watchAdForTime(context)
-                                else when (vpnState.phase) {
+                                if (noTime) {
+                                    SessionClock.watchAdForTime(context)
+                                } else when (vpnState.phase) {
                                     ConnectionPhase.CONNECTED, ConnectionPhase.CONNECTING -> {
                                         if (vpnState.activeMethodId != settings.selectedMethodId)
                                             onRequestConnect(settings.selectedMethodId, settings.smartRouting)
@@ -646,6 +648,17 @@ fun AimobixRoot(
                                     }
                                     else -> {
                                         onRequestConnect(settings.selectedMethodId, settings.smartRouting)
+                                        // If this engine fails or hangs, try the others
+                                        // automatically instead of stopping on the error.
+                                        MethodFailover.start(
+                                            context = context,
+                                            startMethodId = settings.selectedMethodId,
+                                            connect = { id ->
+                                                preferencesStore.setSelectedMethod(id)
+                                                onRequestConnect(id, settings.smartRouting)
+                                            },
+                                            disconnect = { onRequestDisconnect() },
+                                        )
                                     }
                                 }
                             },
