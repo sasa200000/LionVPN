@@ -32,6 +32,8 @@ import io.aimobix.vpn.model.ConnectionPhase
 import io.aimobix.vpn.model.GlobalVpnPolicy
 import io.aimobix.vpn.model.LogCategory
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.isActive
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -383,7 +385,9 @@ class AimobixVpnService : VpnService() {
                     // it too); one lightweight update per second while connected.
                     speedJob?.cancel()
                     speedJob = serviceScope.launch {
-                        while (isActive && VpnStateBus.state.value.phase == ConnectionPhase.CONNECTED) {
+                        while (coroutineContext.isActive &&
+                            VpnStateBus.state.value.phase == ConnectionPhase.CONNECTED
+                        ) {
                             delay(1_000)
                             runCatching { promoteForeground(connectedNotificationText(methodId)) }
                         }
