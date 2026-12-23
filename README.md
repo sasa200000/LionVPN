@@ -73,12 +73,12 @@
 ## Screenshots
 
 <p align="center">
-  <img src="screenshots/icon.png" width="180" alt="LionVPN icon" />
+  <img src="screenshots/connected.png" width="200" alt="LionVPN connected" />
+  <img src="screenshots/session-time.png" width="200" alt="LionVPN remaining time" />
+  <img src="screenshots/settings.png" width="200" alt="LionVPN settings" />
 </p>
 
-> App icon. Real device screenshots go in `screenshots/` — drop them in a PR or
-> open an issue with the captures (home screen with the light-dance ring, and
-> the Settings → Light dance panel).
+
 
 ## Download
 
