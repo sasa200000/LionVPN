@@ -63,8 +63,10 @@ android {
         minSdk = 24
         targetSdk = 36
         versionCode = aimobixVersionCode
-        // Keep the user-facing version clean; versionCode still increases for updates.
-        versionName = "1.0.0"
+        // The build number is the only thing that changes per CI run, so it is
+        // what the user sees ("LionVPN 21") - a constant 1.0.0 made every APK
+        // look identical.
+        versionName = "1.0.${System.getenv("AIMOBIX_VERSION_CODE")?.takeIf { it.toIntOrNull() != null } ?: "0"}"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true

@@ -301,7 +301,7 @@ fun SettingsScreen(
                         .padding(horizontal = 9.dp, vertical = 4.dp),
                 )
                 Text(
-                    text = "Aimobix ${BuildConfig.VERSION_NAME.substringBefore(" (")}",
+                    text = "LionVPN ${BuildConfig.VERSION_NAME.substringBefore(" (")}",
                     fontSize = 11.sp,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold,
