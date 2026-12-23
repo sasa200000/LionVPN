@@ -659,10 +659,25 @@ class AimobixVpnService : VpnService() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
+        val (flag, down, up, time) = liveParts()
+        val line = android.widget.RemoteViews(packageName, R.layout.notification_vpn_line).apply {
+            setTextViewText(R.id.notif_flag, flag)
+            setTextViewText(R.id.notif_down, down)
+            setTextViewText(R.id.notif_up, up)
+            setTextViewText(R.id.notif_time, time)
+            // Real per-TextView colours: spans inside one TextView are dropped
+            // by many launchers in the collapsed shade.
+            val tick = ((System.currentTimeMillis() / 1000L) % 100_000L).toInt()
+            setTextColor(R.id.notif_down, argb(NeonDanceStore.colorAt(tick, 0)))
+            setTextColor(R.id.notif_up, argb(NeonDanceStore.colorAt(tick, 3)))
+            setTextColor(R.id.notif_time, argb(NeonDanceStore.colorAt(tick, 5)))
+        }
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_vpn_notification)
             .setContentTitle(getString(R.string.app_name))
-            .setContentText(liveSpeeds(contentText))
+            .setContentText(contentText)
+            .setCustomContentView(line)
+            .setStyle(NotificationCompat.DecoratedCustomViewStyle())
             .setContentIntent(openIntent)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -672,61 +687,31 @@ class AimobixVpnService : VpnService() {
             .build()
     }
 
-    /**
-     * "↓ 1.2 MB/s  ↑ 340 KB/s" while the tunnel is up, or the plain status text
-     * before traffic exists. The two halves are painted with the light-dance
-     * palette; the notification is rebuilt every second while connected, so the
-     * colours change each second exactly like the ring on the home screen.
-     *
-     * Note: the status-bar icon itself can only be a monochrome small icon -
-     * Android does not allow text or colours there. The dancing colours appear
-     * in the notification text (collapsed shade + expanded view).
-     */
-    private fun liveSpeeds(statusText: String): CharSequence {
+    // The status-bar icon itself can only be a monochrome small icon - Android
+    // does not allow text or colours there; the dancing colours live in the
+    // custom RemoteViews line (see buildNotification).
+    private fun argb(c: androidx.compose.ui.graphics.Color): Int =
+        (0xFF shl 24) or (c.toArgb() and 0xFFFFFF)
+
+    /** The four pieces shown in the notification line: flag, ↓, ↑, time left. */
+    private fun liveParts(): Quad<String, String, String, String> {
         val snap = LiveTelemetryTracker.snapshot.value
-        if (!snap.isActive) return statusText
+        if (!snap.isActive) {
+            return Quad("", "", "", "")
+        }
         NeonDanceStore.ensureLoaded(this)
-        // Colour step from the wall clock, not from the shared ticker: the
-        // notification is rebuilt in the service and must change colour every
-        // second even when no Compose frame is running to advance the ticker.
-        val tick = ((System.currentTimeMillis() / 1000L) % 100_000L).toInt()
-        // Country flag of the connected exit node, right next to the rates.
-        // serverLocation is a display label ("Berlin, Germany"), so the code is
-        // recovered from the text rather than assumed to be a 2-letter ISO id.
+        // Country flag of the connected exit node. serverLocation is a display
+        // label ("Berlin, Germany"), so the code is recovered from the text.
         val flag = io.aimobix.vpn.engine.core.CountryFlags
             .flagFor(VpnStateBus.state.value.serverLocation)
-        val down = "$flag ↓ " + formatRate(snap.currentRxBps)
-        val up = "  ↑ " + formatRate(snap.currentTxBps)
+        val down = "↓ " + formatRate(snap.currentRxBps)
+        val up = "↑ " + formatRate(snap.currentTxBps)
         val left = io.aimobix.vpn.ui.components.SessionClock.remainingMs.value
-        val timer = "  ·  ⏱ " + io.aimobix.vpn.ui.components.SessionClock.format(left)
-        val text = down + up + timer
-        val span = android.text.SpannableString(text)
-        span.setSpan(
-            android.text.style.ForegroundColorSpan(
-                android.graphics.Color.parseColor("#" + Integer.toHexString(
-                    NeonDanceStore.colorAt(tick, 0).toArgb() and 0xFFFFFF
-                ).padStart(6, '0'))
-            ),
-            0, down.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
-        )
-        span.setSpan(
-            android.text.style.ForegroundColorSpan(
-                android.graphics.Color.parseColor("#" + Integer.toHexString(
-                    NeonDanceStore.colorAt(tick, 3).toArgb() and 0xFFFFFF
-                ).padStart(6, '0'))
-            ),
-            down.length, down.length + up.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
-        )
-        span.setSpan(
-            android.text.style.ForegroundColorSpan(
-                android.graphics.Color.parseColor("#" + Integer.toHexString(
-                    NeonDanceStore.colorAt(tick, 5).toArgb() and 0xFFFFFF
-                ).padStart(6, '0'))
-            ),
-            down.length + up.length, text.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
-        )
-        return span
+        val time = "⏱ " + io.aimobix.vpn.ui.components.SessionClock.format(left)
+        return Quad(flag, down, up, time)
     }
+
+    private data class Quad<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)
 
     private fun formatRate(bps: Long): String {
         if (bps <= 0L) return "0 B/s"
