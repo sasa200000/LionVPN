@@ -136,11 +136,11 @@ object SessionClock {
         }
     }
 
-    /** Stops the countdown for good (the tunnel is down). */
+    /**
+     * The clock keeps running like a wall clock: disconnecting does NOT stop
+     * it, only the ad playback pauses it briefly. Kept for API compatibility.
+     */
     fun stopCounting() {
-        wanted = false
-        tickJob?.cancel()
-        tickJob = null
         save()
     }
 
@@ -201,13 +201,18 @@ object SessionClock {
     }
 }
 
-/** Reads the session clock once and keeps it ticking in the composition. */
+/**
+ * Reads the session clock and keeps it ticking in the composition.
+ *
+ * [connected] is accepted for call-site clarity but the clock runs either way
+ * (like a wall clock), so the user always sees the real remaining time.
+ */
 @Composable
 fun rememberSessionClock(connected: Boolean): Long {
     val ctx = LocalContext.current
-    LaunchedEffect(connected) {
+    LaunchedEffect(Unit) {
         SessionClock.ensureLoaded(ctx)
-        if (connected) SessionClock.startCounting(ctx) else SessionClock.stopCounting()
+        SessionClock.startCounting(ctx)
     }
     return SessionClock.remainingMs.value
 }
