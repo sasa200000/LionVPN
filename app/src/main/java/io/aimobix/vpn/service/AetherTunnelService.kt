@@ -68,11 +68,11 @@ class AetherTunnelService : VpnService() {
         when (intent?.action) {
             ACTION_START, ACTION_RELOAD -> {
                 cancelAttempt = false
-                val protocol = intent.getStringExtra(EXTRA_PROTOCOL).orEmpty().ifBlank { "masque" }
-                val transport = intent.getStringExtra(EXTRA_TRANSPORT).orEmpty().ifBlank { "h3" }
-                val mtu = intent.getIntExtra(EXTRA_MTU, 1400)
-                val dnsServer = intent.getStringExtra(EXTRA_DNS_SERVER).orEmpty()
-                val excluded = intent.getStringArrayExtra(EXTRA_EXCLUDED)?.toList().orEmpty()
+                val protocol = intent?.getStringExtra(EXTRA_PROTOCOL).orEmpty().ifBlank { "masque" }
+                val transport = intent?.getStringExtra(EXTRA_TRANSPORT).orEmpty().ifBlank { "h3" }
+                val mtu = intent?.getIntExtra(EXTRA_MTU, 1400)
+                val dnsServer = intent?.getStringExtra(EXTRA_DNS_SERVER).orEmpty()
+                val excluded = intent?.getStringArrayExtra(StringArray)
                 promoteForeground("Aether · $protocol")
                 serviceScope.launch { startTunnel(protocol, transport, mtu, dnsServer, excluded) }
             }
@@ -381,7 +381,7 @@ class AetherTunnelService : VpnService() {
                 putExtra(EXTRA_TRANSPORT, transport)
                 putExtra(EXTRA_MTU, mtu)
                 putExtra(EXTRA_DNS_SERVER, dnsServer)
-                putStringArrayExtra(EXTRA_EXCLUDED, excludedPackages.toTypedArray())
+                putStringArray(EXTRA_EXCLUDED, excludedPackages)
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 context.startForegroundService(intent)

@@ -78,8 +78,8 @@ class WindscribeTunnelService : VpnService() {
         when (intent?.action) {
             ACTION_START, ACTION_RELOAD -> {
                 cancelAttempt = false
-                val wgConf = intent.getStringExtra(EXTRA_WG_CONF).orEmpty()
-                val location = intent.getStringExtra(EXTRA_LOCATION).orEmpty()
+                val wgConf = intent?.getStringExtra(EXTRA_WG_CONF).orEmpty()
+                val location = intent?.getStringExtra(EXTRA_LOCATION).orEmpty()
                 promoteForeground(location.ifBlank { "Windscribe" })
                 serviceScope.launch { startTunnel(wgConf, location) }
             }

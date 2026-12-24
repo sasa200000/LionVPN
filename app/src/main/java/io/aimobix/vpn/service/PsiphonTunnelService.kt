@@ -69,12 +69,12 @@ class PsiphonTunnelService : VpnService(), PsiphonTunnel.HostService {
             ACTION_START, ACTION_RELOAD -> {
                 cancelAttempt = false
                 connectedOnce = false
-                val configJson = intent.getStringExtra(EXTRA_CONFIG_JSON).orEmpty()
-                val serverEntries = intent.getStringExtra(EXTRA_SERVER_ENTRIES).orEmpty()
-                val region = intent.getStringExtra(EXTRA_REGION).orEmpty()
-                val mtu = intent.getIntExtra(EXTRA_MTU, 1400)
-                val dnsServer = intent.getStringExtra(EXTRA_DNS_SERVER).orEmpty()
-                val excluded = intent.getStringArrayExtra(EXTRA_EXCLUDED)?.toList().orEmpty()
+                val configJson = intent?.getStringExtra(EXTRA_CONFIG_JSON).orEmpty()
+                val serverEntries = intent?.getStringExtra(EXTRA_SERVER_ENTRIES).orEmpty()
+                val region = intent?.getStringExtra(EXTRA_REGION).orEmpty()
+                val mtu = intent?.getIntExtra(EXTRA_MTU, 1400)
+                val dnsServer = intent?.getStringExtra(EXTRA_DNS_SERVER).orEmpty()
+                val excluded = intent?.getStringArrayExtra(StringArray)
                 promoteForeground(region.ifBlank { "Psiphon" })
                 serviceScope.launch {
                     startTunnel(configJson, serverEntries, region, mtu, dnsServer, excluded)
@@ -465,7 +465,7 @@ class PsiphonTunnelService : VpnService(), PsiphonTunnel.HostService {
                 putExtra(EXTRA_REGION, region)
                 putExtra(EXTRA_MTU, mtu)
                 putExtra(EXTRA_DNS_SERVER, dnsServer)
-                putStringArrayExtra(EXTRA_EXCLUDED, excludedPackages.toTypedArray())
+                putStringArray(EXTRA_EXCLUDED, excludedPackages)
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 context.startForegroundService(intent)

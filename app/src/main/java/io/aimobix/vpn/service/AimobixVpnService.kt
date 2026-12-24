@@ -195,9 +195,9 @@ class AimobixVpnService : VpnService() {
                 }
             }
             ACTION_REFRESH_SERVERS -> {
-                val methodId = intent.getStringExtra(EXTRA_METHOD_ID) ?: activeMethodId
+                val methodId = intent?.getStringExtra(EXTRA_METHOD_ID) ?: activeMethodId
                 val fetchRemote = intent.getBooleanExtra(EXTRA_FETCH_REMOTE, false)
-                val protocolFilter = intent.getStringExtra(EXTRA_PROTOCOL_FILTER).orEmpty()
+                val protocolFilter = intent?.getStringExtra(EXTRA_PROTOCOL_FILTER).orEmpty()
                     .ifBlank { ProtonProtocol.WIREGUARD.key }
                 serviceScope.launch {
                     runCatching { MethodRegistry.engineFor(methodId).refreshServerConfigs(fetchRemote, protocolFilter) }
@@ -209,8 +209,8 @@ class AimobixVpnService : VpnService() {
                 }
             }
             ACTION_TEST_SERVERS -> {
-                val methodId = intent.getStringExtra(EXTRA_METHOD_ID) ?: activeMethodId
-                val protocolFilter = intent.getStringExtra(EXTRA_PROTOCOL_FILTER).orEmpty()
+                val methodId = intent?.getStringExtra(EXTRA_METHOD_ID) ?: activeMethodId
+                val protocolFilter = intent?.getStringExtra(EXTRA_PROTOCOL_FILTER).orEmpty()
                     .ifBlank { ProtonProtocol.WIREGUARD.key }
                 activeTestJob?.cancel()
                 activeTestJob = serviceScope.launch {
@@ -223,8 +223,8 @@ class AimobixVpnService : VpnService() {
                 }
             }
             ACTION_TEST_SINGLE_SERVER -> {
-                val methodId = intent.getStringExtra(EXTRA_METHOD_ID) ?: activeMethodId
-                val tag = intent.getStringExtra(EXTRA_SERVER_TAG).orEmpty()
+                val methodId = intent?.getStringExtra(EXTRA_METHOD_ID) ?: activeMethodId
+                val tag = intent?.getStringExtra(EXTRA_SERVER_TAG).orEmpty()
                 if (tag.isNotBlank()) {
                     serviceScope.launch {
                         runCatching { MethodRegistry.engineFor(methodId).testSingleServerConfig(tag) }
@@ -233,8 +233,8 @@ class AimobixVpnService : VpnService() {
                 }
             }
             ACTION_RECOVER_TUNNEL -> {
-                val methodId = intent.getStringExtra(EXTRA_METHOD_ID) ?: activeMethodId
-                val reason = intent.getStringExtra(EXTRA_RECOVERY_REASON).orEmpty().ifBlank { "tunnel stopped passing data" }
+                val methodId = intent?.getStringExtra(EXTRA_METHOD_ID) ?: activeMethodId
+                val reason = intent?.getStringExtra(EXTRA_RECOVERY_REASON).orEmpty().ifBlank { "tunnel stopped passing data" }
                 serviceScope.launch { attemptTunnelRecovery(methodId, reason) }
             }
             ACTION_DNS_FAILOVER -> {
@@ -267,9 +267,9 @@ class AimobixVpnService : VpnService() {
                 }
             }
             ACTION_SELECT_SERVER -> {
-                val methodId = intent.getStringExtra(EXTRA_METHOD_ID) ?: activeMethodId
-                val tag = intent.getStringExtra(EXTRA_SERVER_TAG).orEmpty()
-                val protocolFilter = intent.getStringExtra(EXTRA_PROTOCOL_FILTER)
+                val methodId = intent?.getStringExtra(EXTRA_METHOD_ID) ?: activeMethodId
+                val tag = intent?.getStringExtra(EXTRA_SERVER_TAG).orEmpty()
+                val protocolFilter = intent?.getStringExtra(EXTRA_PROTOCOL_FILTER)
                 serviceScope.launch {
                     // Serialize a live server switch with connect/recovery. Proton's selected
                     // tag+protocol are also written synchronously by selectServer() before the

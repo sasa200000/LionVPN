@@ -85,18 +85,18 @@ class XrayTunnelService : VpnService() {
         when (action) {
             ACTION_START, ACTION_RELOAD -> {
                 cancelAttempt = false
-                val configFile = intent.getStringExtra(EXTRA_CONFIG_FILE).orEmpty()
-                val location = intent.getStringExtra(EXTRA_LOCATION).orEmpty()
-                val detail = intent.getStringExtra(EXTRA_DETAIL).orEmpty()
-                val mtu = intent.getIntExtra(EXTRA_MTU, 1400)
-                val dnsServer = intent.getStringExtra(EXTRA_DNS_SERVER).orEmpty()
-                val excluded = intent.getStringArrayExtra(EXTRA_EXCLUDED)?.toList().orEmpty()
+                val configFile = intent?.getStringExtra(EXTRA_CONFIG_FILE).orEmpty()
+                val location = intent?.getStringExtra(EXTRA_LOCATION).orEmpty()
+                val detail = intent?.getStringExtra(EXTRA_DETAIL).orEmpty()
+                val mtu = intent?.getIntExtra(EXTRA_MTU, 1400) ?: 1400
+                val dnsServer = intent?.getStringExtra(EXTRA_DNS_SERVER).orEmpty()
+                val excluded = intent?.getStringArrayExtra(EXTRA_EXCLUDED)?.toList().orEmpty()
                 promoteForeground(location.ifBlank { "Xray" })
                 serviceScope.launch { startTunnel(configFile, location, detail, mtu, dnsServer, excluded) }
             }
             ACTION_PROBE -> {
-                val configFile = intent.getStringExtra(EXTRA_CONFIG_FILE).orEmpty()
-                val tag = intent.getStringExtra(EXTRA_TAG).orEmpty()
+                val configFile = intent?.getStringExtra(EXTRA_CONFIG_FILE).orEmpty()
+                val tag = intent?.getStringExtra(EXTRA_TAG).orEmpty()
                 serviceScope.launch { probeOne(configFile, tag) }
             }
             ACTION_STOP -> {
@@ -449,7 +449,7 @@ class XrayTunnelService : VpnService() {
                 putExtra(EXTRA_DETAIL, detail)
                 putExtra(EXTRA_MTU, mtu)
                 putExtra(EXTRA_DNS_SERVER, dnsServer)
-                putStringArrayExtra(EXTRA_EXCLUDED, excludedPackages.toTypedArray())
+                putStringArray(EXTRA_EXCLUDED, excludedPackages)
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 context.startForegroundService(intent)

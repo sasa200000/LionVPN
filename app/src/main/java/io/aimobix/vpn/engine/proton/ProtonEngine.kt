@@ -136,10 +136,10 @@ class ProtonEngine : VpnMethodEngine {
     private val stateReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action != ProtonTunnelService.BROADCAST_STATE) return
-            val state = intent.getStringExtra(ProtonTunnelService.EXTRA_STATE).orEmpty()
-            val location = intent.getStringExtra(ProtonTunnelService.EXTRA_LOCATION).orEmpty()
-            val detail = intent.getStringExtra(ProtonTunnelService.EXTRA_DETAIL).orEmpty()
-            val error = intent.getStringExtra(ProtonTunnelService.EXTRA_ERROR).orEmpty()
+            val state = intent?.getStringExtra(ProtonTunnelService.EXTRA_STATE).orEmpty()
+            val location = intent?.getStringExtra(ProtonTunnelService.EXTRA_LOCATION).orEmpty()
+            val detail = intent?.getStringExtra(ProtonTunnelService.EXTRA_DETAIL).orEmpty()
+            val error = intent?.getStringExtra(ProtonTunnelService.EXTRA_ERROR).orEmpty()
 
             when (state) {
                 ProtonTunnelService.STATE_CONNECTING -> {
@@ -149,11 +149,11 @@ class ProtonEngine : VpnMethodEngine {
                 ProtonTunnelService.STATE_CONNECTED -> {
                     activeProtocol = ProtonProtocol.WIREGUARD
                     tunnelUp = true
-                    val workingPort = intent.getIntExtra(ProtonTunnelService.EXTRA_WORKING_PORT, 0)
+                    val workingPort = intent?.getIntExtra(ProtonTunnelService.EXTRA_WORKING_PORT, 0)
                     if (workingPort > 0) {
                         ProtonStore.setLastWorkingWgPort(workingPort)
                     }
-                    val workingTag = intent.getStringExtra(ProtonTunnelService.EXTRA_WORKING_TAG)
+                    val workingTag = intent?.getStringExtra(ProtonTunnelService.EXTRA_WORKING_TAG)
                         .orEmpty()
                         .ifBlank { connectingServerTag }
                     if (workingTag.isNotBlank()) {
