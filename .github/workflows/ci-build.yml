@@ -30,6 +30,11 @@ on:
 # with gomobile into app/libs/core.aar for the Mozilla method.
 env:
   ARMAN_VPN_SHA: "d42be7573ae36d512dd178b54b61304174a53c3e"
+  # Pinned patterniha/AndroidLibXrayLite release (the Xray core DicodePing 5.x
+  # bundles). The AAR is downloaded, SHA-256 verified, then shaded go->xr so
+  # its gomobile runtime never collides with Lantern/Mozilla in-process.
+  LIBV2RAY_TAG: "v26.12.23"
+  LIBV2RAY_SHA256: "3021b4fb8a7770cf3947e15c414e682cf076e365db3c891cd151aeb3d1bf4635"
 
 permissions:
   contents: write
@@ -554,6 +559,32 @@ jobs:
         with:
           path: app/libs/core.aar
           key: mozilla-core-aar-${{ env.ARMAN_VPN_SHA }}-${{ hashFiles('.github/workflows/ci-build.yml', 'engine/patches/mozilla-aimobix-adblock.patch') }}
+
+      - name: Restore cached shaded libv2ray AAR (Xray method)
+        id: xray-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: app/libs/libv2ray-shaded.aar
+          key: libv2ray-shaded-aar-${{ env.LIBV2RAY_SHA256 }}-${{ hashFiles('scripts/shade-libv2ray.py') }}
+
+      - name: Fetch + shade libv2ray AAR (Xray core, go->xr)
+        if: steps.xray-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p app/libs
+          curl --fail --location --retry 3 \
+            "https://github.com/patterniha/AndroidLibXrayLite/releases/download/${LIBV2RAY_TAG}/libv2ray.aar" \
+            --output /tmp/libv2ray.aar
+          echo "${LIBV2RAY_SHA256}  /tmp/libv2ray.aar" | sha256sum -c -
+          LIBV2RAY_SHA256="${LIBV2RAY_SHA256}" python3 scripts/shade-libv2ray.py /tmp/libv2ray.aar app/libs/libv2ray-shaded.aar
+          ls -lh app/libs/libv2ray-shaded.aar
+
+      - name: Save shaded libv2ray AAR cache
+        if: steps.xray-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: app/libs/libv2ray-shaded.aar
+          key: libv2ray-shaded-aar-${{ env.LIBV2RAY_SHA256 }}-${{ hashFiles('scripts/shade-libv2ray.py') }}
 
       - name: Inspect liblantern.aar native dependencies, 16KB alignment & hardening (pure ELF)
         run: |

@@ -262,7 +262,9 @@ fun MethodSettingsSheet(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    if (activeMethod.id == "tor") {
+                    if (activeMethod.id == "xray") {
+                        XraySettingsPanel(language = language, onChanged = onTorSettingsChanged)
+                    } else if (activeMethod.id == "tor") {
                         TorSettingsPanel(language = language, onChanged = onTorSettingsChanged)
                     } else if (activeMethod.id == LanternEngine.ID) {
                         // Lantern-specific method settings (Split Tunnel lives in global Settings!)

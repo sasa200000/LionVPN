@@ -3,6 +3,8 @@ package io.aimobix.vpn
 import io.aimobix.vpn.data.AdBlockRepository
 import io.aimobix.vpn.engine.core.AdBlockRuleServer
 import io.aimobix.vpn.engine.core.AdultFilter
+import io.aimobix.vpn.engine.xray.XrayConfigBuilder
+import io.aimobix.vpn.engine.xray.XrayLinkParser
 import io.aimobix.vpn.ui.components.SessionClock
 import io.aimobix.vpn.engine.core.DnsConfigHelper
 import io.aimobix.vpn.engine.core.EngineStartGate
@@ -358,6 +360,63 @@ class AimobixUnitTest {
         assertTrue(AdBlockRepository.isAllowlisted("telegram.org"))
         assertTrue(AdBlockRepository.isAllowlisted("t.me"))
         assertTrue(AdBlockRepository.isAllowlisted("api.telegram.org"))
+    }
+
+    @Test
+    fun xrayLinkParser_parsesAllProtocols() {
+        val vless = XrayLinkParser.parse("vless://11111111-2222-3333-4444-555555555555@example.com:443?encryption=none&security=tls&sni=cdn.example.com&fp=chrome&type=ws&host=cdn.example.com&path=%2Fws#DE%201")!!
+        assertEquals("vless", vless.protocol)
+        assertEquals("example.com", vless.server)
+        assertEquals(443, vless.serverPort)
+        assertEquals("tls", vless.security)
+        assertEquals("ws", vless.network)
+
+        val vmessJson = "{\"ps\":\"NL\",\"add\":\"nl.example.com\",\"port\":\"8443\",\"id\":\"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\",\"net\":\"tcp\",\"tls\":\"tls\",\"host\":\"\",\"path\":\"\",\"type\":\"none\"}"
+        val vmessB64 = java.util.Base64.getEncoder().encodeToString(vmessJson.toByteArray(Charsets.UTF_8))
+        val vmess = XrayLinkParser.parse("vmess://$vmessB64")!!
+        assertEquals("nl.example.com", vmess.server)
+        assertEquals(8443, vmess.serverPort)
+        assertEquals("tls", vmess.security)
+
+        val trojan = XrayLinkParser.parse("trojan://secretpass@tr.example.com:443?security=tls#TR")!!
+        assertEquals("trojan", trojan.protocol)
+        assertEquals("secretpass", trojan.password)
+
+        val ssCreds = java.util.Base64.getEncoder().encodeToString("aes-256-gcm:mypass".toByteArray(Charsets.UTF_8))
+        val ss = XrayLinkParser.parse("ss://$ssCreds@ss.example.com:8388#SS")!!
+        assertEquals("shadowsocks", ss.protocol)
+        assertEquals("aes-256-gcm", ss.method)
+        assertEquals("mypass", ss.password)
+        assertEquals(8388, ss.serverPort)
+
+        val hy2 = XrayLinkParser.parse("hysteria2://hopwss@hy.example.com:443?security=tls&sni=hy.example.com&obfs=salamander&obfs-password=obp#H2")!!
+        assertEquals("hysteria2", hy2.protocol)
+        assertEquals("obp", hy2.obfsPassword)
+
+        val wg = XrayLinkParser.parse("wireguard://c2VjcmV0a2V5@wg.example.com:51820?publickey=cHVi&address=172.16.0.2%2F32#WG")!!
+        assertEquals("wireguard", wg.protocol)
+        assertEquals("cHVi", wg.publicKey)
+
+        assertEquals(null, XrayLinkParser.parse("not-a-link"))
+        assertEquals(null, XrayLinkParser.parse("unknown://x"))
+    }
+
+    @Test
+    fun xrayConfigBuilder_shapesOutbounds() {
+        val vless = XrayLinkParser.parse("vless://11111111-2222-3333-4444-555555555555@example.com:443?encryption=none&security=reality&pbk=PUBKEY&sid=abcd&type=tcp&flow=xtls-rprx-vision#R")!!
+        val tunnel = XrayConfigBuilder.buildTunnelConfig(vless, listOf("1.1.1.1"), blockAds = false, adBlockDomainCount = 0)
+        assertTrue(tunnel.contains("\"protocol\":\"vless\"") || tunnel.contains("\"protocol\": \"vless\""))
+        assertTrue(tunnel.contains("realitySettings"))
+        assertTrue(tunnel.contains("dns-out"))
+
+        val hy2 = XrayLinkParser.parse("hysteria2://hopwss@hy.example.com:443?security=tls&sni=hy.example.com&obfs=salamander&obfs-password=obp#H2")!!
+        val hyJson = XrayConfigBuilder.buildTunnelConfig(hy2, listOf("1.1.1.1"), blockAds = false, adBlockDomainCount = 0)
+        assertTrue(hyJson.contains("hysteria"))
+        assertTrue(hyJson.contains("salamander"))
+
+        val probe = XrayConfigBuilder.buildProbeConfig(vless)
+        assertTrue(probe.contains("probe-in"))
+        assertTrue(probe.contains("10819"))
     }
 
     @Test

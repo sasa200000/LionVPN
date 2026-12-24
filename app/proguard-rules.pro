@@ -46,6 +46,10 @@
 -keep class io.aimobix.vpn.mozilla.Tun2Socks { *; }
 -keep class mobile.** { *; }
 -keep class mz.** { *; }
+-keep class xr.** { *; }
+-keep interface xr.** { *; }
+-keep class libv2ray.** { *; }
+-keep interface libv2ray.** { *; }
 -keep interface mz.** { *; }
 -keepclasseswithmembernames class * { native <methods>; }
 

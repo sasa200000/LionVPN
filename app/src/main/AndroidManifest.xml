@@ -457,6 +457,16 @@
 
         <!-- Isolated `:proton` process runs WireGuard (`libwg-go.so`) completely separate from
              Lantern (`libgojni.so`) so two Go runtimes NEVER share a process or collide on signals. -->
+        <!-- Isolated `:xray` process runs the libv2ray (Xray) gomobile core,
+             shaded go->xr, so its Go runtime never shares a process with
+             Lantern/Mozilla (zero Seq collisions). -->
+        <service
+            android:name=".service.XrayTunnelService"
+            android:exported="false"
+            android:foregroundServiceType="systemExempted"
+            android:permission="android.permission.BIND_VPN_SERVICE"
+            android:process=":xray" />
+
         <service
             android:name=".service.ProtonTunnelService"
             android:exported="false"
