@@ -129,8 +129,34 @@ class MainActivity : ComponentActivity() {
                             }
                     },
                     onOpenExternalUrl = { url ->
-                        runCatching {
-                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                        // Telegram links must open the Telegram app itself: a plain
+                        // ACTION_VIEW on https://t.me/... goes to the browser when
+                        // the system resolver does not hand it to Telegram. Try the
+                        // app intents first, then the web URL as fallback.
+                        val openedInTelegram = runCatching {
+                            val pkg = when {
+                                url.contains("t.me/") || url.contains("telegram.me/") ||
+                                    url.contains("telegram.org/") || url.contains("tg://") ->
+                                    listOf("org.telegram.messenger", "org.telegram.messenger.web", "eu.telegram.messenger.web.Android")
+                                else -> emptyList()
+                            }.firstOrNull { candidate ->
+                                runCatching { packageManager.getPackageInfo(candidate, 0); true }.getOrDefault(false)
+                            }
+                            if (pkg != null) {
+                                val appIntent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                                    .setPackage(pkg)
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                startActivity(appIntent)
+                                true
+                            } else false
+                        }.getOrDefault(false)
+                        if (!openedInTelegram) {
+                            runCatching {
+                                startActivity(
+                                    Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                )
+                            }
                         }
                     },
                 )

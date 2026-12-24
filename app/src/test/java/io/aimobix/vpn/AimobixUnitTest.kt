@@ -2,6 +2,7 @@ package io.aimobix.vpn
 
 import io.aimobix.vpn.data.AdBlockRepository
 import io.aimobix.vpn.engine.core.AdBlockRuleServer
+import io.aimobix.vpn.engine.core.AdultFilter
 import io.aimobix.vpn.engine.core.DnsConfigHelper
 import io.aimobix.vpn.engine.core.EngineStartGate
 import io.aimobix.vpn.engine.core.IranBypassProfile
@@ -334,6 +335,13 @@ class AimobixUnitTest {
         assertFalse(IranianAppsDetector.isIranianApp("com.whatsapp", "WhatsApp"))
         assertFalse(IranianAppsDetector.isIranianApp("org.telegram.messenger", "Telegram"))
         assertFalse(IranianAppsDetector.isIranianApp("com.instagram.android", "Instagram"))
+        // Telegram must never be classed as an Iranian/bypass app and the
+        // adult filter must always let its core domains through.
+        assertTrue(AdultFilter.isAlwaysAllowed("telegram.org"))
+        assertTrue(AdultFilter.isAlwaysAllowed("t.me"))
+        assertTrue(AdultFilter.isAlwaysAllowed("web.telegram.org"))
+        assertFalse(AdultFilter.isAlwaysAllowed("telegram-porn.com"))
+        assertFalse(AdultFilter.isAlwaysAllowed("nottelegram.org.evil.com"))
     }
 
     @Test
@@ -345,6 +353,10 @@ class AimobixUnitTest {
         assertEquals(null, AdBlockRepository.parseBlocklistLine("0.0.0.0 localhost"))
         assertTrue(AdBlockRepository.isAllowlisted("github.com"))
         assertFalse(AdBlockRepository.isAllowlisted("doubleclick.net"))
+        // Telegram core domains must never be taken down by AdBlock.
+        assertTrue(AdBlockRepository.isAllowlisted("telegram.org"))
+        assertTrue(AdBlockRepository.isAllowlisted("t.me"))
+        assertTrue(AdBlockRepository.isAllowlisted("api.telegram.org"))
     }
 
     @Test

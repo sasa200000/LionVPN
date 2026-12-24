@@ -51,6 +51,29 @@ object AdultFilter {
 
     private val blockedCount = AtomicInteger(0)
 
+    /**
+     * Core messaging domains that must never be blocked by this filter.
+     * The bundled porn list contains look-alike mirrors such as
+     * `telegram-porn.com` (different domains, so exact/parent matching would
+     * not hit them), but an explicit allowlist here guarantees Telegram
+     * itself (app + `t.me` links) stays reachable in Child mode and can
+     * never be taken down by a future list refresh.
+     */
+    private val NEVER_BLOCK_SUFFIXES: Set<String> = setOf(
+        "telegram.org",
+        "t.me",
+        "telegram.me",
+        "telegram.dog",
+        "tanaws.net",
+    )
+
+    /** True for core domains the adult filter must always let through. Pure (no Android). */
+    fun isAlwaysAllowed(domain: String): Boolean {
+        val host = domain.trim().lowercase().removeSuffix(".")
+        if (host.isEmpty()) return false
+        return NEVER_BLOCK_SUFFIXES.any { allowed -> host == allowed || host.endsWith(".$allowed") }
+    }
+
     /** Extra keyword heuristics for mirrors the list does not know yet. */
     private val blockedKeywords: List<String> = listOf(
         "porn", "xxx", "hentai", "xnxx", "xvideo", "camgirl", "sexcam",
@@ -167,6 +190,7 @@ object AdultFilter {
      */
     fun shouldBlock(domain: String, context: Context? = null): Boolean {
         if (!enabled) return false
+        if (isAlwaysAllowed(domain)) return false
         val host = domain.trim().lowercase().removeSuffix(".")
         if (host.isEmpty() || host.length > 253) return false
         context?.let { load(it) } ?: run { appContext?.let { load(it) } }
