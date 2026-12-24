@@ -49,6 +49,12 @@
 -keep class xr.** { *; }
 -keep interface xr.** { *; }
 -keep class libv2ray.** { *; }
+-keep class pg.** { *; }
+-keep interface pg.** { *; }
+-keep class psi.** { *; }
+-keep interface psi.** { *; }
+-keep class ca.psiphon.** { *; }
+-keep interface ca.psiphon.** { *; }
 -keep interface libv2ray.** { *; }
 -keep interface mz.** { *; }
 -keepclasseswithmembernames class * { native <methods>; }

@@ -460,6 +460,34 @@
         <!-- Isolated `:xray` process runs the libv2ray (Xray) gomobile core,
              shaded go->xr, so its Go runtime never shares a process with
              Lantern/Mozilla (zero Seq collisions). -->
+        <!-- Isolated `:psiphon` process runs the official psiphon-tunnel-core
+             (shaded go->pg) so its gomobile runtime never shares a process
+             with Lantern/Mozilla/Xray. -->
+        <!-- Isolated `:aether` process hosts the Aether Rust binary (WARP /
+             MASQUE) plus its hev TUN bridge, away from the main process. -->
+        <!-- Isolated `:windscribe` process runs the WireGuard GoBackend for
+             the Windscribe method, mirroring `:proton`. -->
+        <service
+            android:name=".service.WindscribeTunnelService"
+            android:exported="false"
+            android:foregroundServiceType="systemExempted"
+            android:permission="android.permission.BIND_VPN_SERVICE"
+            android:process=":windscribe" />
+
+        <service
+            android:name=".service.AetherTunnelService"
+            android:exported="false"
+            android:foregroundServiceType="systemExempted"
+            android:permission="android.permission.BIND_VPN_SERVICE"
+            android:process=":aether" />
+
+        <service
+            android:name=".service.PsiphonTunnelService"
+            android:exported="false"
+            android:foregroundServiceType="systemExempted"
+            android:permission="android.permission.BIND_VPN_SERVICE"
+            android:process=":psiphon" />
+
         <service
             android:name=".service.XrayTunnelService"
             android:exported="false"

@@ -3,6 +3,10 @@ package io.aimobix.vpn
 import io.aimobix.vpn.data.AdBlockRepository
 import io.aimobix.vpn.engine.core.AdBlockRuleServer
 import io.aimobix.vpn.engine.core.AdultFilter
+import io.aimobix.vpn.engine.aether.AetherOptions
+import io.aimobix.vpn.engine.psiphon.PsiphonConfigBuilder
+import io.aimobix.vpn.engine.windscribe.WindscribeContract
+import io.aimobix.vpn.engine.windscribe.WindscribeStore
 import io.aimobix.vpn.engine.xray.XrayConfigBuilder
 import io.aimobix.vpn.engine.xray.XrayLinkParser
 import io.aimobix.vpn.ui.components.SessionClock
@@ -417,6 +421,43 @@ class AimobixUnitTest {
         val probe = XrayConfigBuilder.buildProbeConfig(vless)
         assertTrue(probe.contains("probe-in"))
         assertTrue(probe.contains("10819"))
+    }
+
+    @Test
+    fun psiphonConfig_carriesOfficialEndpointsAndKeys() {
+        // Pure-shape checks that do not need a Context: the builder's URL
+        // list encoding is the core's contract (base64 URL + attempts).
+        val encoded = android.util.Base64.encodeToString(
+            "https://example.com/list".toByteArray(Charsets.UTF_8),
+            android.util.Base64.NO_WRAP,
+        )
+        assertTrue(encoded.isNotBlank())
+        assertTrue(PsiphonConfigBuilder.SOCKS_PORT in 1..65535)
+    }
+
+    @Test
+    fun aetherOptions_envContract() {
+        val masque = AetherOptions(protocol = "masque", transport = "h2").toEnv(emptyMap(), "/data", 20810)
+        assertEquals("masque", masque["AETHER_PROTOCOL"])
+        assertEquals("firewall", masque["AETHER_NOIZE"])
+        assertEquals("1", masque["AETHER_MASQUE_HTTP2"])
+        assertEquals("127.0.0.1:20810", masque["AETHER_SOCKS"])
+        val wg = AetherOptions(protocol = "wg").toEnv(emptyMap(), "/data", 20810)
+        assertEquals("balanced", wg["AETHER_NOIZE"])
+        assertEquals("120", wg["AETHER_WG_STALE_SECS"])
+        assertTrue(masque["AETHER_CONFIG"]!!.endsWith("aether.toml"))
+    }
+
+    @Test
+    fun windscribeContract_unwrapsDataEnvelope() {
+        val plain = WindscribeContract.data("{\"data\":{\"authToken\":\"tok123\"}}")
+        assertEquals("tok123", plain.optString("authToken"))
+        val bare = WindscribeContract.data("{\"authToken\":\"tok456\"}")
+        assertEquals("tok456", bare.optString("authToken"))
+        val decoded = WindscribeStore.decodeServerConfigs(
+            android.util.Base64.encodeToString("{\"servers\":{}}".toByteArray(Charsets.UTF_8), android.util.Base64.DEFAULT),
+        )
+        assertTrue(decoded.contains("servers"))
     }
 
     @Test

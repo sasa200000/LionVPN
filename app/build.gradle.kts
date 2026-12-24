@@ -17,6 +17,12 @@ val torGenerated = file("build/generated/aimobix-tor")
 val torPtAar = file("libs/iptproxy-shaded.aar")
 val xrayAarFile = file("libs/libv2ray-shaded.aar")
 val hasXrayAar = xrayAarFile.exists()
+val psiphonAarFile = file("libs/ca.psiphon-shaded.aar")
+val hasPsiphonAar = psiphonAarFile.exists()
+val aetherLibFile = file("src/main/jniLibs/arm64-v8a/libaether.so")
+val hasAetherCore = aetherLibFile.isFile
+val windscribeAarFile = file("libs/wsnet.aar")
+val hasWindscribeAar = windscribeAarFile.exists()
 val hasTorCore = torPtAar.isFile && file("${torGenerated}/compat/java/org/torproject/jni/TorService.java").isFile &&
     file("${torGenerated}/jni/arm64-v8a/libtor.so").isFile && file("${torGenerated}/jni/armeabi-v7a/libtor.so").isFile
 
@@ -87,6 +93,9 @@ android {
         buildConfigField("boolean", "MOZILLA_CORE_BUNDLED", hasMozillaCoreAar.toString())
         buildConfigField("boolean", "TOR_CORE_BUNDLED", hasTorCore.toString())
         buildConfigField("boolean", "XRAY_CORE_BUNDLED", hasXrayAar.toString())
+        buildConfigField("boolean", "PSIPHON_CORE_BUNDLED", hasPsiphonAar.toString())
+        buildConfigField("boolean", "AETHER_CORE_BUNDLED", hasAetherCore.toString())
+        buildConfigField("boolean", "WINDSCRIBE_CORE_BUNDLED", hasWindscribeAar.toString())
         buildConfigField("String", "LANTERN_CORE_VERSION", "\"$lanternCoreVersion\"")
         buildConfigField("String", "ENGINE_CHANNEL", "\"stable\"")
         buildConfigField(
@@ -124,6 +133,9 @@ android {
         java.srcDir(if (hasMozillaCoreAar) "src/mozillaCore/java" else "src/mozillaPreview/java")
             java.srcDir(if (hasTorCore) "src/torFull/java" else "src/torPreview/java")
             java.srcDir(if (hasXrayAar) "src/xrayFull/java" else "src/xrayPreview/java")
+            java.srcDir(if (hasPsiphonAar) "src/psiphonFull/java" else "src/psiphonPreview/java")
+            java.srcDir(if (hasAetherCore) "src/aetherFull/java" else "src/aetherPreview/java")
+            java.srcDir(if (hasWindscribeAar) "src/windscribeFull/java" else "src/windscribePreview/java")
             if (hasTorCore) {
                 java.srcDir("${torGenerated}/compat/java")
                 jniLibs.srcDir("${torGenerated}/jni")
@@ -231,6 +243,8 @@ dependencies {
     }
     if (hasTorCore) implementation(files(torPtAar))
     if (hasXrayAar) implementation(files(xrayAarFile))
+    if (hasPsiphonAar) implementation(files(psiphonAarFile))
+    if (hasWindscribeAar) implementation(files(windscribeAarFile))
     implementation("androidx.localbroadcastmanager:localbroadcastmanager:1.1.0")
     implementation(project(":hev-socks5-tunnel"))
 

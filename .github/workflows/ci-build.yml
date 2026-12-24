@@ -11,6 +11,7 @@ on:
       - "engine/**"
       - "hev-socks5-tunnel/**"
       - "scripts/build-lantern-aar.sh"
+      - "scripts/shade-libv2ray.py"
       - "scripts/fetch-openvpn-deps.sh"
       - ".github/workflows/ci-build.yml"
   pull_request:
@@ -35,6 +36,17 @@ env:
   # its gomobile runtime never collides with Lantern/Mozilla in-process.
   LIBV2RAY_TAG: "v26.12.23"
   LIBV2RAY_SHA256: "3021b4fb8a7770cf3947e15c414e682cf076e365db3c891cd151aeb3d1bf4635"
+  # Official Psiphon tunnel core (Psiphon-Inc/psiphon-android, ca.psiphon.aar,
+  # Git LFS). Downloaded via media.githubusercontent.com, SHA-256 verified,
+  # shaded go->pg with the same script as Xray.
+  PSIPHON_SHA256: "514af34016689da40d262afc2ab8891ae10ff96b74c788e5c6e86e79d2db50c8"
+  # Aether Rust binary (arman-org/Aether android releases, same source
+  # DicodePing pins). Ships as jniLibs libaether.so.
+  AETHER_TAG: "arman-v2.5.0-1"
+  AETHER_ARM64_SHA256: "376b27f4eff616f312827bd848e314033355d37e51b0d71e20a0d7296ff3067d"
+  AETHER_ARMV7_SHA256: "74343b384042dd58e24524d67ebb02eafd4a626760e0ae66a7649dcd90b72359"
+  # Official Windscribe WSNet AAR (Windscribe/Android-App libs, unmodified).
+  WINDSCRIBE_SHA256: "50f81dbf11de3ed822d8a249969c4722f48388deaafce60ffb5eda1f3bd61c05"
 
 permissions:
   contents: write
@@ -585,6 +597,92 @@ jobs:
         with:
           path: app/libs/libv2ray-shaded.aar
           key: libv2ray-shaded-aar-${{ env.LIBV2RAY_SHA256 }}-${{ hashFiles('scripts/shade-libv2ray.py') }}
+
+      - name: Restore cached shaded Psiphon AAR (Psiphon method)
+        id: psiphon-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: app/libs/ca.psiphon-shaded.aar
+          key: psiphon-shaded-aar-${{ env.PSIPHON_SHA256 }}-${{ hashFiles('scripts/shade-libv2ray.py') }}
+
+      - name: Fetch + shade ca.psiphon AAR (Psiphon core, go->pg)
+        if: steps.psiphon-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p app/libs
+          curl --fail --location --retry 3 \
+            "https://media.githubusercontent.com/media/Psiphon-Inc/psiphon-android/master/app/libs/ca.psiphon.aar" \
+            --output /tmp/ca.psiphon.aar
+          echo "${PSIPHON_SHA256}  /tmp/ca.psiphon.aar" | sha256sum -c -
+          SHADE_SUFFIX=pg SHADE_EXPECT_SHA256="${PSIPHON_SHA256}" python3 scripts/shade-libv2ray.py /tmp/ca.psiphon.aar app/libs/ca.psiphon-shaded.aar
+          ls -lh app/libs/ca.psiphon-shaded.aar
+
+      - name: Save shaded Psiphon AAR cache
+        if: steps.psiphon-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: app/libs/ca.psiphon-shaded.aar
+          key: psiphon-shaded-aar-${{ env.PSIPHON_SHA256 }}-${{ hashFiles('scripts/shade-libv2ray.py') }}
+
+      - name: Restore cached Aether binary (WARP method)
+        id: aether-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: app/src/main/jniLibs
+          key: aether-bin-${{ env.AETHER_TAG }}-${{ env.AETHER_ARM64_SHA256 }}-${{ env.AETHER_ARMV7_SHA256 }}
+
+      - name: Fetch Aether binary into jniLibs
+        if: steps.aether-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/aether-dl app/src/main/jniLibs/arm64-v8a app/src/main/jniLibs/armeabi-v7a
+          curl --fail --location --retry 3 \
+            "https://github.com/arman-org/Aether/releases/download/${AETHER_TAG}/aether-android-arm64-v8a.tar.gz" \
+            --output /tmp/aether-dl/arm64.tar.gz
+          curl --fail --location --retry 3 \
+            "https://github.com/arman-org/Aether/releases/download/${AETHER_TAG}/aether-android-armeabi-v7a.tar.gz" \
+            --output /tmp/aether-dl/armv7.tar.gz
+          echo "${AETHER_ARM64_SHA256}  /tmp/aether-dl/arm64.tar.gz" | sha256sum -c -
+          echo "${AETHER_ARMV7_SHA256}  /tmp/aether-dl/armv7.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/aether-dl/arm64.tar.gz -C /tmp/aether-dl
+          mv /tmp/aether-dl/aether app/src/main/jniLibs/arm64-v8a/libaether.so
+          rm -rf /tmp/aether-dl/aether
+          tar -xzf /tmp/aether-dl/armv7.tar.gz -C /tmp/aether-dl
+          mv /tmp/aether-dl/aether app/src/main/jniLibs/armeabi-v7a/libaether.so
+          chmod 755 app/src/main/jniLibs/*/libaether.so
+          ls -lh app/src/main/jniLibs/*/libaether.so
+
+      - name: Save Aether binary cache
+        if: steps.aether-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: app/src/main/jniLibs
+          key: aether-bin-${{ env.AETHER_TAG }}-${{ env.AETHER_ARM64_SHA256 }}-${{ env.AETHER_ARMV7_SHA256 }}
+
+      - name: Restore cached Windscribe wsnet AAR
+        id: windscribe-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: app/libs/wsnet.aar
+          key: wsnet-aar-${{ env.WINDSCRIBE_SHA256 }}
+
+      - name: Fetch official wsnet AAR
+        if: steps.windscribe-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p app/libs
+          curl --fail --location --retry 3 \
+            "https://raw.githubusercontent.com/Windscribe/Android-App/main/base/src/main/libs/wsnet.aar" \
+            --output app/libs/wsnet.aar
+          echo "${WINDSCRIBE_SHA256}  app/libs/wsnet.aar" | sha256sum -c -
+          ls -lh app/libs/wsnet.aar
+
+      - name: Save Windscribe wsnet AAR cache
+        if: steps.windscribe-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: app/libs/wsnet.aar
+          key: wsnet-aar-${{ env.WINDSCRIBE_SHA256 }}
 
       - name: Inspect liblantern.aar native dependencies, 16KB alignment & hardening (pure ELF)
         run: |

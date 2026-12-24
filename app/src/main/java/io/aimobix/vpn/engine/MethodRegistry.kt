@@ -4,6 +4,9 @@ import io.aimobix.vpn.model.VpnMethodDescriptor
 import io.aimobix.vpn.engine.core.VpnMethodEngine
 import io.aimobix.vpn.engine.lantern.LanternEngine
 import io.aimobix.vpn.engine.proton.ProtonEngine
+import io.aimobix.vpn.engine.aether.AetherEngine
+import io.aimobix.vpn.engine.windscribe.WindscribeEngine
+import io.aimobix.vpn.engine.psiphon.PsiphonEngine
 import io.aimobix.vpn.engine.xray.XrayEngine
 
 /**
@@ -19,6 +22,9 @@ object MethodRegistry {
         io.aimobix.vpn.mozilla.MozillaEngine(),
         io.aimobix.vpn.engine.tor.TorEngine(),
         XrayEngine(),
+        PsiphonEngine(),
+        AetherEngine(),
+        WindscribeEngine(),
         // DnsScannerEngine temporarily removed from the roster (user request, 2026-12-15):
         // its classes stay in the tree, only the method entry is unregistered.
         // Future methods plug in here seamlessly without modifying UI screens.

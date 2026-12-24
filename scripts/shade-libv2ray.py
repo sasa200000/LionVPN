@@ -20,11 +20,17 @@ import zipfile
 
 SRC = sys.argv[1] if len(sys.argv) > 1 else "libv2ray.aar"
 DST = sys.argv[2] if len(sys.argv) > 2 else "libv2ray-shaded.aar"
-EXPECT_SHA256 = os.environ.get("LIBV2RAY_SHA256", "").strip().lower()
+EXPECT_SHA256 = os.environ.get("SHADE_EXPECT_SHA256", os.environ.get("LIBV2RAY_SHA256", "")).strip().lower()
 OLD_PKG = b"go/"
-NEW_PKG = b"xr/"
+# Shade target is selectable so this one script serves every gomobile AAR:
+#   xr  -> libv2ray (Xray),  pg -> psiphon-tunnel-core (Psiphon)
+SHADE_SUFFIX = os.environ.get("SHADE_SUFFIX", "xr").strip().lower()
+if SHADE_SUFFIX not in ("xr", "pg"):
+    raise SystemExit("SHADE_SUFFIX must be xr or pg")
+NEW_PKG = (SHADE_SUFFIX + "/").encode()
 OLD_LIB = b"gojni"
-NEW_LIB = b"xrgni"  # same length as gojni (5)
+NEW_LIB = (SHADE_SUFFIX + "gni").encode()  # xrgni / pggni, same length as gojni (5)
+NEW_JNI_PREFIX = ("Java_" + SHADE_SUFFIX + "_Seq_init").encode()
 assert len(OLD_LIB) == len(NEW_LIB)
 
 
@@ -245,8 +251,8 @@ def elf_verify(path):
         problems.append("%s: dlsym miss after hash rebuild: %s" % (path, miss[:8]))
     if elf_dlsym(path, b"Java_go_Seq_init"):
         problems.append("%s: old Java_go_Seq_init still resolvable" % path)
-    if b"Java_xr_Seq_init" in names and not elf_dlsym(path, b"Java_xr_Seq_init"):
-        problems.append("%s: Java_xr_Seq_init NOT resolvable after hash conversion" % path)
+    if NEW_JNI_PREFIX in names and not elf_dlsym(path, NEW_JNI_PREFIX):
+        problems.append("%s: %s NOT resolvable after hash conversion" % (path, NEW_JNI_PREFIX.decode()))
     return problems
 
 
@@ -257,7 +263,7 @@ def main():
     if EXPECT_SHA256 and digest != EXPECT_SHA256:
         problems.append("libv2ray.aar sha256 mismatch: got %s want %s" % (digest, EXPECT_SHA256))
     print("libv2ray.aar sha256:", digest)
-    tmp = "_xray_shaded"
+    tmp = "_shaded_" + SHADE_SUFFIX
     import shutil
     if os.path.isdir(tmp):
         shutil.rmtree(tmp)
@@ -271,11 +277,15 @@ def main():
         with open(manifest_path, "r", encoding="utf-8", errors="replace") as f:
             mtxt = f.read()
         import re as _re
-        lowered, n = _re.subn(r'android:minSdkVersion="\d+"', 'android:minSdkVersion="24"', mtxt)
+        def _lower(m):
+            v = int(m.group(1))
+            return 'android:minSdkVersion="24"' if v > 24 else m.group(0)
+        lowered, n = _re.subn(r'android:minSdkVersion="(\d+)"', _lower, mtxt)
         if n:
-            with open(manifest_path, "w", encoding="utf-8") as f:
-                f.write(lowered)
-            print("lowered AAR minSdkVersion to 24 (%d replacements)" % n)
+            if lowered != mtxt:
+                with open(manifest_path, "w", encoding="utf-8") as f:
+                    f.write(lowered)
+                print("lowered AAR minSdkVersion to 24")
     # consumer rules
     for rules_name in ("proguard.txt", "consumer-rules.pro"):
         rules = os.path.join(tmp, rules_name)
@@ -283,7 +293,7 @@ def main():
             with open(rules, "rb") as f:
                 data = f.read()
             with open(rules, "wb") as f:
-                f.write(data.replace(b" go.**", b" xr.**"))
+                f.write(data.replace(b" go.**", b" " + NEW_PKG + b"**"))
     renamed_abis = []
     for base in ("jni", "lib"):
         d = os.path.join(tmp, base)
@@ -292,7 +302,7 @@ def main():
         for abi in sorted(os.listdir(d)):
             src = os.path.join(d, abi, "libgojni.so")
             if os.path.exists(src):
-                os.rename(src, os.path.join(d, abi, "libxrgjni.so"))
+                os.rename(src, os.path.join(d, abi, "lib" + NEW_LIB.decode() + ".so"))
                 renamed_abis.append(base + "/" + abi)
     cj = os.path.join(tmp, "classes.jar")
     with zipfile.ZipFile(cj) as z:
@@ -302,7 +312,7 @@ def main():
     renamed_classes = []
     for name, data in entries:
         if name.startswith("go/"):
-            name = "xr/" + name[3:]
+            name = NEW_PKG.decode() + name[3:]
             renamed_classes.append(name)
         if name.endswith(".class"):
             if OLD_LIB in data:
@@ -312,13 +322,13 @@ def main():
             if b"go/" in data:
                 problems.append("class %s still references go/ after shade" % name)
         elif name == "proguard.txt":
-            data = data.replace(b" go.**", b" xr.**")
+            data = data.replace(b" go.**", b" " + NEW_PKG + b"**")
         out_entries.append((name, data))
-    seq_cls = [(n, d) for n, d in out_entries if n == "xr/Seq.class"]
+    seq_cls = [(n, d) for n, d in out_entries if n == NEW_PKG.decode() + "Seq.class"]
     if not seq_cls:
-        problems.append("xr/Seq.class missing after shade")
+        problems.append("%sSeq.class missing after shade" % NEW_PKG.decode())
     elif NEW_LIB not in seq_cls[0][1]:
-        problems.append("xr/Seq.class does not call loadLibrary(xrgni)")
+        problems.append("%sSeq.class does not call loadLibrary(%s)" % (NEW_PKG.decode(), NEW_LIB.decode()))
     with zipfile.ZipFile(cj, "w", zipfile.ZIP_DEFLATED) as z:
         for name, data in out_entries:
             z.writestr(name, data)
@@ -328,17 +338,17 @@ def main():
         if not os.path.isdir(d):
             continue
         for abi in sorted(os.listdir(d)):
-            so = os.path.join(d, abi, "libxrgjni.so")
+            so = os.path.join(d, abi, "lib" + NEW_LIB.decode() + ".so")
             if not os.path.exists(so):
                 continue
             with open(so, "rb") as f:
                 data = bytearray(f.read())
-            # same-length swaps: gojni -> xrgni, Java_go_ -> Java_xr_, " go." handled by class bytes only
-            data = data.replace(b"Java_go_", b"Java_xr_")
+            # same-length swaps: gojni -> xrgni/pggni, Java_go_ -> Java_xr_/Java_pg_
+            data = data.replace(b"Java_go_", ("Java_" + SHADE_SUFFIX + "_").encode())
             data = data.replace(OLD_LIB, NEW_LIB)
             # gomobile also embeds the package path strings "go/Seq" etc. — patch them too
-            data = data.replace(b"go/Seq", b"xr/Seq")
-            data = data.replace(b"go/Universe", b"xr/Universe")
+            data = data.replace(b"go/Seq", NEW_PKG + b"Seq")
+            data = data.replace(b"go/Universe", NEW_PKG + b"Universe")
             open(so, "wb").write(data)
             so_patched += 1
             problems.extend(elf_convert_hash_tables(so))

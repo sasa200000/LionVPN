@@ -262,7 +262,13 @@ fun MethodSettingsSheet(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    if (activeMethod.id == "xray") {
+                    if (activeMethod.id == "windscribe") {
+                        WindscribeSettingsPanel(language = language, onChanged = onTorSettingsChanged)
+                    } else if (activeMethod.id == "aether") {
+                        AetherSettingsPanel(language = language, onChanged = onTorSettingsChanged)
+                    } else if (activeMethod.id == "psiphon") {
+                        PsiphonSettingsPanel(language = language, onChanged = onTorSettingsChanged)
+                    } else if (activeMethod.id == "xray") {
                         XraySettingsPanel(language = language, onChanged = onTorSettingsChanged)
                     } else if (activeMethod.id == "tor") {
                         TorSettingsPanel(language = language, onChanged = onTorSettingsChanged)
