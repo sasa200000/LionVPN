@@ -263,6 +263,19 @@ def main():
         shutil.rmtree(tmp)
     with zipfile.ZipFile(SRC) as z:
         z.extractall(tmp)
+    # The AAR manifest declares minSdk 29 (gomobile default); LionVPN ships
+    # minSdk 24 and the Xray core itself only needs API 24+ basics. Lower it
+    # in the shaded copy or the manifest merger refuses the whole app.
+    manifest_path = os.path.join(tmp, "AndroidManifest.xml")
+    if os.path.isfile(manifest_path):
+        with open(manifest_path, "r", encoding="utf-8", errors="replace") as f:
+            mtxt = f.read()
+        import re as _re
+        lowered, n = _re.subn(r'android:minSdkVersion="\d+"', 'android:minSdkVersion="24"', mtxt)
+        if n:
+            with open(manifest_path, "w", encoding="utf-8") as f:
+                f.write(lowered)
+            print("lowered AAR minSdkVersion to 24 (%d replacements)" % n)
     # consumer rules
     for rules_name in ("proguard.txt", "consumer-rules.pro"):
         rules = os.path.join(tmp, rules_name)
