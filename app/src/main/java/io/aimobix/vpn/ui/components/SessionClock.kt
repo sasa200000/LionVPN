@@ -93,6 +93,18 @@ object SessionClock {
     @Volatile
     private var wanted = false
 
+    /**
+     * Fired exactly once when the budget reaches zero while counting.
+     * The VPN service installs this to disconnect the tunnel itself, so
+     * the cutoff works even when no UI screen is open ("بعد از تموم وقت
+     * خودکار اپ قطع بشه").
+     */
+    @Volatile
+    var onTimeExpired: (() -> Unit)? = null
+
+    @Volatile
+    private var expiryNotified = false
+
     /** Installs the ad implementation (AdMob rewarded, house ad, …). */
     fun setAdPlayer(player: AdPlayer?) {
         adPlayer = player
@@ -131,7 +143,14 @@ object SessionClock {
                 val left = (_remainingMs.value - 1000).coerceAtLeast(0)
                 _remainingMs.value = left
                 if (left % 30_000 == 0L || left == 0L) save()
-                if (left == 0L) break
+                if (left == 0L) {
+                    if (!expiryNotified) {
+                        expiryNotified = true
+                        runCatching { onTimeExpired?.invoke() }
+                            .onFailure { android.util.Log.w("SessionClock", "onTimeExpired failed", it) }
+                    }
+                    break
+                }
             }
         }
     }
@@ -176,6 +195,7 @@ object SessionClock {
         if (tickJob?.isActive == true) pauseForAd()
         player.show(
             onRewarded = {
+                expiryNotified = false
                 _remainingMs.value += AD_REWARD_MINUTES * 60_000L
                 _adsWatched.value += 1
                 _rewardTick.value += 1

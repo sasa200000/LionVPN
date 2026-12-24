@@ -162,6 +162,21 @@ class ConnectionSafetyContractTests(unittest.TestCase):
         self.assertIn('continuation.invokeOnCancellation { call.cancel() }', source)
         self.assertIn('call.enqueue(object : Callback', source)
 
+    def test_session_expiry_disconnects_tunnel_automatically(self):
+        clock = (ROOT / 'app/src/main/java/io/aimobix/vpn/ui/components/SessionClock.kt').read_text()
+        service = (ROOT / 'app/src/main/java/io/aimobix/vpn/service/AimobixVpnService.kt').read_text()
+        # Clock fires the expiry hook exactly once when the budget hits zero.
+        self.assertIn('var onTimeExpired: (() -> Unit)? = null', clock)
+        self.assertIn('if (!expiryNotified)', clock)
+        self.assertIn('runCatching { onTimeExpired?.invoke() }', clock)
+        # A reward rearms the latch.
+        self.assertIn('expiryNotified = false', clock)
+        # The VPN service (not the UI) disconnects the tunnel on expiry, so
+        # the cutoff works even with no screen open.
+        self.assertIn('SessionClock.onTimeExpired = {', service)
+        self.assertIn('Session time expired - disconnecting automatically', service)
+        self.assertIn('stopTunnel(stopServiceAfter = true)', service)
+
     def test_each_push_creates_distinct_draft_without_deleting_release(self):
         workflow = (ROOT / '.github/workflows/ci-build.yml').read_text()
         self.assertIn('TAG="v1.0.0-draft-${Vc}"', workflow)

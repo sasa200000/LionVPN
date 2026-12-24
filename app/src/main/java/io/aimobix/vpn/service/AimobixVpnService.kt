@@ -92,6 +92,26 @@ class AimobixVpnService : VpnService() {
         // The free-time clock must tick even when no screen is open, otherwise
         // the budget would stop decreasing while the tunnel keeps running.
         io.aimobix.vpn.ui.components.SessionClock.ensureLoaded(this)
+        io.aimobix.vpn.ui.components.SessionClock.onTimeExpired = {
+            // Budget exhausted: cut the tunnel automatically, even with the
+            // UI closed. Only a reward (watching an ad) buys time again.
+            if (ownedMethodId != null || VpnStateBus.state.value.phase == ConnectionPhase.CONNECTED ||
+                VpnStateBus.state.value.phase == ConnectionPhase.CONNECTING
+            ) {
+                userDisconnected = true
+                startRequestGeneration++
+                ConnectTrace.record("Session time expired - disconnecting automatically")
+                AppLog.warn(LogCategory.VPN, "Session time expired - disconnecting automatically")
+                serviceScope.launch {
+                    try {
+                        stopTunnel(stopServiceAfter = true)
+                    } catch (t: Throwable) {
+                        Log.w(TAG, "Auto-disconnect on time expiry failed", t)
+                        runCatching { stopSelf() }
+                    }
+                }
+            }
+        }
         io.aimobix.vpn.ui.components.SessionClock.startCounting(this)
         ensureNotificationChannel(this)
         ConnectTrace.record("Service.onCreate()")
