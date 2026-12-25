@@ -476,7 +476,7 @@ class PsiphonTunnelService : VpnService(), PsiphonTunnel.HostService {
                 putExtra(EXTRA_REGION, region)
                 putExtra(EXTRA_MTU, mtu)
                 putExtra(EXTRA_DNS_SERVER, dnsServer)
-                putStringArrayExtra(EXTRA_EXCLUDED, excludedPackages.toTypedArray())
+                putExtra(EXTRA_EXCLUDED, excludedPackages.toTypedArray())
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 context.startForegroundService(intent)
