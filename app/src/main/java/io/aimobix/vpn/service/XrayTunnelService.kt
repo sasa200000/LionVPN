@@ -449,7 +449,7 @@ class XrayTunnelService : VpnService() {
                 putExtra(EXTRA_DETAIL, detail)
                 putExtra(EXTRA_MTU, mtu)
                 putExtra(EXTRA_DNS_SERVER, dnsServer)
-                putStringArrayExtra(EXTRA_EXCLUDED, excludedPackages.toTypedArray())
+                putStringArray(EXTRA_EXCLUDED, excludedPackages.toTypedArray())
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 context.startForegroundService(intent)

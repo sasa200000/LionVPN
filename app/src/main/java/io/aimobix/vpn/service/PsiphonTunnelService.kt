@@ -367,8 +367,8 @@ class PsiphonTunnelService : VpnService(), PsiphonTunnel.HostService {
         inproxyUsed: Int,
         bytesUp: Long,
         bytesDown: Long,
-        commonRegionActivity: MutableMap<String!, PsiphonTunnel.RegionActivitySnapshot!>?,
-        personalRegionActivity: MutableMap<String!, PsiphonTunnel.RegionActivitySnapshot!>?,
+        commonRegionActivity: MutableMap<String, PsiphonTunnel.RegionActivitySnapshot>?,
+        personalRegionActivity: MutableMap<String, PsiphonTunnel.RegionActivitySnapshot>?,
     ) = Unit
 
     override fun onLightProxyAvailable() = Unit
@@ -476,7 +476,7 @@ class PsiphonTunnelService : VpnService(), PsiphonTunnel.HostService {
                 putExtra(EXTRA_REGION, region)
                 putExtra(EXTRA_MTU, mtu)
                 putExtra(EXTRA_DNS_SERVER, dnsServer)
-                putStringArrayExtra(EXTRA_EXCLUDED, excludedPackages.toTypedArray())
+                putStringArray(EXTRA_EXCLUDED, excludedPackages.toTypedArray())
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 context.startForegroundService(intent)
