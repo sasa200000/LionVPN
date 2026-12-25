@@ -41,8 +41,8 @@ class TorBridgeLinesTest {
         val endpoints = both.map { it.torrc.split(' ')[2] }
         assertEquals(2, endpoints.toSet().size)
         assertEquals(true, endpoints.all { it.startsWith("192.0.2.") && it.endsWith(":443") })
-        // Non-documentation IPv6 and real IPv4 endpoints pass through untouched.
-        assertEquals("2001:4860:4860::8888:443", TorBridgeLines.ipv4PlaceholderEndpoint("[2001:4860:4860::8888]:443"))
+        // Non-documentation IPv6 passes through bracketed; real IPv4 untouched.
+        assertEquals("[2001:4860:4860::8888]:443", TorBridgeLines.ipv4PlaceholderEndpoint("[2001:4860:4860::8888]:443"))
         assertEquals("203.0.113.9:9001", TorBridgeLines.ipv4PlaceholderEndpoint("203.0.113.9:9001"))
     }
 
