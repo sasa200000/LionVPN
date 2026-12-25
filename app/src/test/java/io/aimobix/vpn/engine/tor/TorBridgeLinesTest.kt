@@ -37,7 +37,8 @@ class TorBridgeLinesTest {
         val other = "webtunnel [2001:db8:f7d3:5976:5f99:663b:3ba1:4e3a]:443 05D0531304F2DB161921D6D03CE38DB1CA2332D6 url=https://example.org/other ver=0.0.3"
         val both = TorBridgeLines.parse("$line\n$other")
         assertEquals(2, both.size)
-        val endpoints = both.map { it.torrc.substringAfter(' ').substringBefore(' ') }
+        // torrc is "Bridge webtunnel <endpoint> ...": endpoint is the 3rd token.
+        val endpoints = both.map { it.torrc.split(' ')[2] }
         assertEquals(2, endpoints.toSet().size)
         assertEquals(true, endpoints.all { it.startsWith("192.0.2.") && it.endsWith(":443") })
         // Non-documentation IPv6 and real IPv4 endpoints pass through untouched.
