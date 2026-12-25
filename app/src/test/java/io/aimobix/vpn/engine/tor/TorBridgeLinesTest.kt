@@ -28,6 +28,23 @@ class TorBridgeLinesTest {
         assertEquals(listOf("meek_lite", "dnstt"), TorBridgeLines.parse("$meek\n$dnstt").map { it.transport })
     }
 
+    @Test fun rewritesDocumentationIpv6PlaceholderToDistinctTestNetIpv4() {
+        val fp = "059AEB126918A33B8246E8136D565FF57753D5CF"
+        val line = "webtunnel [2001:db8:63b4:6bd7:a357:7858:898e:718c]:443 $fp url=https://example.org/homesweethome ver=0.0.2"
+        val torrc = TorBridgeLines.parse(line).single().torrc
+        assertEquals("webtunnel 192.0.2.230:443 $fp url=https://example.org/homesweethome ver=0.0.2", torrc)
+        // A second distinct endpoint must NOT collapse onto the same TEST-NET address.
+        val other = "webtunnel [2001:db8:f7d3:5976:5f99:663b:3ba1:4e3a]:443 05D0531304F2DB161921D6D03CE38DB1CA2332D6 url=https://example.org/other ver=0.0.3"
+        val both = TorBridgeLines.parse("$line\n$other")
+        assertEquals(2, both.size)
+        val endpoints = both.map { it.torrc.substringAfter(' ').substringBefore(' ') }
+        assertEquals(2, endpoints.toSet().size)
+        assertEquals(true, endpoints.all { it.startsWith("192.0.2.") && it.endsWith(":443") })
+        // Non-documentation IPv6 and real IPv4 endpoints pass through untouched.
+        assertEquals("2001:4860:4860::8888:443", TorBridgeLines.ipv4PlaceholderEndpoint("[2001:4860:4860::8888]:443"))
+        assertEquals("203.0.113.9:9001", TorBridgeLines.ipv4PlaceholderEndpoint("203.0.113.9:9001"))
+    }
+
     @Test fun rejectsDirectivesAndMalformedBridgeLines() {
         for (line in listOf("SocksPort 0", "obfs4 192.0.2.1:443", "example.org:443", "192.0.2.1:0", "192.0.2.1:65536", "192.0.2.1:443\u0000")) {
             assertThrows(IllegalArgumentException::class.java) { TorBridgeLines.parse(line) }

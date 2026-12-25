@@ -44,7 +44,7 @@ internal object TorBridgeLines {
             require(params.all { it.matches(parameter) }) { "Invalid bridge options on line ${index + 1}" }
             val canonical = buildList {
                 if (transport != null) add(transport)
-                add(tokens[addressIndex])
+                add(ipv4PlaceholderEndpoint(tokens[addressIndex]))
                 if (hasFingerprint) add(remainder.first().uppercase(Locale.US))
                 addAll(params)
             }.joinToString(" ")
@@ -52,6 +52,39 @@ internal object TorBridgeLines {
             require(result.size <= MAX_LINES) { "Too many bridge lines" }
         }
         return result.values.toList()
+    }
+
+    /**
+     * WebTunnel bridge lines carry an RFC 3849 documentation IPv6 (`2001:db8::/32`)
+     * in the IP field with the real endpoint only inside `url=`. Tor still prefers
+     * dialing that placeholder and stalls at bootstrap on IPv4-only devices, so
+     * rewrite ONLY the documentation host to a DISTINCT TEST-NET-1 IPv4
+     * (`192.0.2.x`, hash-derived from the full endpoint, port kept). Mapping every
+     * bridge onto one shared address would make Tor collapse them into a single
+     * bridge ("conflict with the already registered bridge"). Recipe ported from
+     * MooshVpn's WebTunnelBridge.ipv4PlaceholderLine (hash *31, octet in 1..254).
+     * Lines already carrying an IPv4 address are returned unchanged.
+     */
+    internal fun ipv4PlaceholderEndpoint(endpoint: String): String {
+        if (!endpoint.startsWith('[')) return endpoint
+        val end = endpoint.indexOf(']')
+        if (end < 2) return endpoint
+        val host = endpoint.substring(1, end)
+        if (!isDocumentationIpv6(host)) return endpoint
+        val port = endpoint.substring(end + 2).removePrefix(":")
+        return "${documentationIpv4(endpoint)}:$port"
+    }
+
+    internal fun isDocumentationIpv6(host: String): Boolean {
+        val lower = host.lowercase(Locale.US)
+        return lower.startsWith("2001:db8:") || lower == "2001:db8::" || lower.startsWith("2001:db8::")
+    }
+
+    internal fun documentationIpv4(seed: String): String {
+        var hash = 0
+        seed.lowercase(Locale.US).forEach { hash = hash * 31 + it.code }
+        val octet = (hash.and(0x7fffffff) % 254) + 1
+        return "192.0.2.$octet"
     }
 
     private fun validEndpoint(value: String): Boolean {

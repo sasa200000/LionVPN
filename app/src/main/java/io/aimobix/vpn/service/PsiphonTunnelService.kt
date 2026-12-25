@@ -74,7 +74,7 @@ class PsiphonTunnelService : VpnService(), PsiphonTunnel.HostService {
                 val region = intent?.getStringExtra(EXTRA_REGION).orEmpty()
                 val mtu = intent?.getIntExtra(EXTRA_MTU, 1400)
                 val dnsServer = intent?.getStringExtra(EXTRA_DNS_SERVER).orEmpty()
-                val excluded = intent?.getStringArrayExtra(StringArray)
+                val excluded = intent?.getStringArrayExtra(EXTRA_EXCLUDED)?.toList().orEmpty()
                 promoteForeground(region.ifBlank { "Psiphon" })
                 serviceScope.launch {
                     startTunnel(configJson, serverEntries, region, mtu, dnsServer, excluded)
@@ -354,7 +354,7 @@ class PsiphonTunnelService : VpnService(), PsiphonTunnel.HostService {
 
     override fun onTrafficRateLimits(upstreamBytesPerSecond: Long, downstreamBytesPerSecond: Long) = Unit
 
-    override fun onApplicationParameters(params: JSONObject?) = Unit
+    override fun onApplicationParameters(params: Any?) = Unit
 
     override fun onInproxyMustUpgrade() = Unit
 

@@ -72,7 +72,7 @@ class AetherTunnelService : VpnService() {
                 val transport = intent?.getStringExtra(EXTRA_TRANSPORT).orEmpty().ifBlank { "h3" }
                 val mtu = intent?.getIntExtra(EXTRA_MTU, 1400)
                 val dnsServer = intent?.getStringExtra(EXTRA_DNS_SERVER).orEmpty()
-                val excluded = intent?.getStringArrayExtra(StringArray)
+                val excluded = intent?.getStringArrayExtra(EXTRA_EXCLUDED)?.toList().orEmpty()
                 promoteForeground("Aether · $protocol")
                 serviceScope.launch { startTunnel(protocol, transport, mtu, dnsServer, excluded) }
             }

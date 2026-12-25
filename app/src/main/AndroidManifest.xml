@@ -42,7 +42,8 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.Aimobix"
-        android:usesCleartextTraffic="false">
+        android:usesCleartextTraffic="false"
+        tools:replace="android:fullBackupContent">
 
         <!-- Private service used only when the pinned embedded Tor core is bundled. -->
         <service android:name="org.torproject.jni.TorService" android:exported="false" />

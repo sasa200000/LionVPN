@@ -98,8 +98,8 @@ class ConnectionSafetyContractTests(unittest.TestCase):
         patch = (ROOT / 'engine/patches/mozilla-aimobix-adblock.patch').read_text()
         workflow = (ROOT / '.github/workflows/ci-build.yml').read_text()
         engine = (ROOT / 'app/src/mozillaCore/java/io/aimobix/vpn/mozilla/MozillaEngine.kt').read_text()
-        self.assertIn('o.exchange = aimobixExchange(names.Exchange)', patch)
-        self.assertGreaterEqual(patch.count('aimobixBlocks.Load() != nil'), 2)
+        self.assertIn('o.exchange = aimobixExchange(aimobixUpstreamDNS(o, names.Exchange))', patch)
+        self.assertGreaterEqual(patch.count('aimobixBlocks.Load()'), 2)
         self.assertIn('TestAimobixDNSBlock', patch)
         self.assertIn('mozilla-aimobix-adblock.patch', workflow)
         self.assertIn('setAimobixAdBlock(blocklistPath, policy.blockAds)', engine)
@@ -282,6 +282,19 @@ class ConnectionSafetyContractTests(unittest.TestCase):
         workflow = (ROOT / '.github/workflows/ci-build.yml').read_text()
         self.assertIn('TAG="v1.0.0-draft-${Vc}"', workflow)
         self.assertNotIn('gh release delete "${TAG}"', workflow)
+
+    def test_engine_intent_handlers_use_real_extra_keys_and_safe_receivers(self):
+        # Regression guard (CI runs 51622819390 / 51632843606): the Xray fix
+        # script corrupted `intent?.getStringArrayExtra(EXTRA_EXCLUDED)` into
+        # `getStringArrayExtra(StringArray)` in the Psiphon/Aether services,
+        # and the Psiphon AAR manifest broke the merger on fullBackupContent.
+        for name in ('PsiphonTunnelService.kt', 'AetherTunnelService.kt', 'XrayTunnelService.kt'):
+            src = (ROOT / f'app/src/main/java/io/aimobix/vpn/service/{name}').read_text()
+            self.assertNotIn('getStringArrayExtra(StringArray)', src, name)
+            self.assertIn('getStringArrayExtra(EXTRA_EXCLUDED)', src, name)
+            self.assertNotRegex(src, r'intent\?get', name)
+        manifest = (ROOT / 'app/src/main/AndroidManifest.xml').read_text()
+        self.assertIn('tools:replace="android:fullBackupContent"', manifest)
 
 
 if __name__ == '__main__':

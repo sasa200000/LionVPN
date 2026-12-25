@@ -17,6 +17,7 @@ import io.aimobix.vpn.service.AppLog
 import io.aimobix.vpn.service.ConnectTrace
 import io.aimobix.vpn.service.VpnStateBus
 import io.aimobix.vpn.service.WindscribeTunnelService
+import java.util.Base64
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -165,6 +166,18 @@ class WindscribeEngine : VpnMethodEngine {
             val api = WindscribeApi(context.applicationContext)
             val pre = api.authTokenLogin(username)
             val token = pre.optString("authToken").ifBlank { pre.optString("token") }
+            // With an empty answer this first login attempt discovers whether
+            // the account requires a captcha; the challenge text itself is
+            // returned inside the pre-token envelope (captcha.ascii_art,
+            // MooshVpn-proven), so surface it immediately instead of burning
+            // a doomed login round-trip first.
+            if (captchaAnswer.isBlank()) {
+                val challenge = captchaChallengeOf(pre)
+                if (challenge.isNotBlank()) {
+                    lastCaptchaChallenge = challenge
+                    return@withContext LoginOutcome.CaptchaRequired(challenge)
+                }
+            }
             val account = api.login(username, password, twoFa, token, captchaAnswer)
             val authToken = account.optString("authToken").ifBlank { account.optString("sessionAuthToken") }
             val sessionToken = account.optString("sessionToken")
@@ -191,6 +204,28 @@ class WindscribeEngine : VpnMethodEngine {
 
     fun logout(context: Context) {
         WindscribeStore.clearSession(context)
+    }
+
+    /**
+     * Extracts the ASCII captcha challenge from an authTokenLogin envelope.
+     * The API returns `captcha.ascii_art` base64-encoded (the shape MooshVpn's
+     * WindscribeApi.decodeCaptchaArt handles); a raw challenge string is also
+     * accepted from `captchaChallenge`/`challenge` fields. Returns "" when no
+     * captcha is required — the caller then proceeds straight to login.
+     */
+    internal fun captchaChallengeOf(pre: JSONObject): String {
+        val captcha = pre.optJSONObject("captcha")
+        val art = captcha?.optString("ascii_art")?.takeIf { it.isNotBlank() }
+        if (art != null) return decodeCaptchaArt(art)
+        return pre.optString("captchaChallenge").ifBlank { pre.optString("challenge") }
+    }
+
+    /** Base64-decodes the API's ASCII captcha art (falls back to raw text). */
+    internal fun decodeCaptchaArt(raw: String): String {
+        val trimmed = raw.trim()
+        return runCatching {
+            String(Base64.getMimeDecoder().decode(trimmed), Charsets.UTF_8)
+        }.getOrDefault(trimmed)
     }
 
     fun isSignedIn(context: Context): Boolean =
