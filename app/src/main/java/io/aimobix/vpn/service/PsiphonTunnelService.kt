@@ -72,7 +72,7 @@ class PsiphonTunnelService : VpnService(), PsiphonTunnel.HostService {
                 val configJson = intent?.getStringExtra(EXTRA_CONFIG_JSON).orEmpty()
                 val serverEntries = intent?.getStringExtra(EXTRA_SERVER_ENTRIES).orEmpty()
                 val region = intent?.getStringExtra(EXTRA_REGION).orEmpty()
-                val mtu = intent?.getIntExtra(EXTRA_MTU, 1400)
+                val mtu = intent?.getIntExtra(EXTRA_MTU, 1400) ?: 1400
                 val dnsServer = intent?.getStringExtra(EXTRA_DNS_SERVER).orEmpty()
                 val excluded = intent?.getStringArrayExtra(EXTRA_EXCLUDED)?.toList().orEmpty()
                 promoteForeground(region.ifBlank { "Psiphon" })
@@ -342,9 +342,12 @@ class PsiphonTunnelService : VpnService(), PsiphonTunnel.HostService {
         emitState(STATE_LOG, "", "Psiphon HTTP proxy port $port already in use", "")
     }
 
-    override fun onClientUpgradeDownloaded() = Unit
+    // Real HostService signatures from the shipped ca.psiphon.aar (verified
+    // against ca/psiphon/PsiphonTunnel$HostService.class; CI run 51711496793
+    // listed the exact overriding signatures).
+    override fun onClientUpgradeDownloaded(filename: String?) = Unit
 
-    override fun onClientIsLatestVersion(isLatest: Boolean) = Unit
+    override fun onClientIsLatestVersion() = Unit
 
     override fun onSplitTunnelRegions(regions: MutableList<String>?) = Unit
 
@@ -358,11 +361,19 @@ class PsiphonTunnelService : VpnService(), PsiphonTunnel.HostService {
 
     override fun onInproxyMustUpgrade() = Unit
 
-    override fun onInproxyProxyActivity(activity: String?) = Unit
+    override fun onInproxyProxyActivity(
+        inproxyCount: Int,
+        inproxyAvailable: Int,
+        inproxyUsed: Int,
+        bytesUp: Long,
+        bytesDown: Long,
+        commonRegionActivity: MutableMap<String!, PsiphonTunnel.RegionActivitySnapshot!>?,
+        personalRegionActivity: MutableMap<String!, PsiphonTunnel.RegionActivitySnapshot!>?,
+    ) = Unit
 
-    override fun onLightProxyAvailable(proxyAddress: String?) = Unit
+    override fun onLightProxyAvailable() = Unit
 
-    override fun onAccessTokenAvailable(token: String?) = Unit
+    override fun onAccessTokenAvailable() = Unit
 
     override fun onStartedWaitingForNetworkConnectivity() = Unit
 
@@ -465,7 +476,7 @@ class PsiphonTunnelService : VpnService(), PsiphonTunnel.HostService {
                 putExtra(EXTRA_REGION, region)
                 putExtra(EXTRA_MTU, mtu)
                 putExtra(EXTRA_DNS_SERVER, dnsServer)
-                putStringArray(EXTRA_EXCLUDED, excludedPackages)
+                putStringArrayExtra(EXTRA_EXCLUDED, excludedPackages.toTypedArray())
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 context.startForegroundService(intent)

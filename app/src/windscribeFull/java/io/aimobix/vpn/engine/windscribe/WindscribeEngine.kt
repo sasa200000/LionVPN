@@ -237,7 +237,8 @@ class WindscribeEngine : VpnMethodEngine {
         vpnService: VpnService,
         createBuilder: () -> VpnService.Builder,
         policy: GlobalVpnPolicy,
-    ) = withContext(Dispatchers.IO) {
+    ) {
+        withContext(Dispatchers.IO) {
         val ctx = vpnService.applicationContext
         appContext = ctx
         currentPolicy = policy
@@ -269,6 +270,7 @@ class WindscribeEngine : VpnMethodEngine {
         val result = withTimeoutOrNull(120_000L) { deferred.await() }
             ?: throw IllegalStateException("Windscribe connect timed out")
         result.getOrThrow()
+        }
     }
 
     override suspend fun stop() = withContext(Dispatchers.IO) {

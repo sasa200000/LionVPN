@@ -140,7 +140,8 @@ class PsiphonEngine : VpnMethodEngine {
         vpnService: VpnService,
         createBuilder: () -> VpnService.Builder,
         policy: GlobalVpnPolicy,
-    ) = withContext(Dispatchers.IO) {
+    ) {
+        withContext(Dispatchers.IO) {
         val ctx = vpnService.applicationContext
         appContext = ctx
         currentPolicy = policy
@@ -176,6 +177,7 @@ class PsiphonEngine : VpnMethodEngine {
         val result = withTimeoutOrNull(180_000L) { deferred.await() }
             ?: throw IllegalStateException("Psiphon connect timed out")
         result.getOrThrow()
+        }
     }
 
     override suspend fun stop() = withContext(Dispatchers.IO) {

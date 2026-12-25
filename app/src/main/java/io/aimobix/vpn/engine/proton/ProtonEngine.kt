@@ -149,7 +149,7 @@ class ProtonEngine : VpnMethodEngine {
                 ProtonTunnelService.STATE_CONNECTED -> {
                     activeProtocol = ProtonProtocol.WIREGUARD
                     tunnelUp = true
-                    val workingPort = intent?.getIntExtra(ProtonTunnelService.EXTRA_WORKING_PORT, 0)
+                    val workingPort = intent?.getIntExtra(ProtonTunnelService.EXTRA_WORKING_PORT, 0) ?: 0
                     if (workingPort > 0) {
                         ProtonStore.setLastWorkingWgPort(workingPort)
                     }

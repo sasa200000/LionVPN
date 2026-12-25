@@ -134,7 +134,8 @@ class AetherEngine : VpnMethodEngine {
         vpnService: VpnService,
         createBuilder: () -> VpnService.Builder,
         policy: GlobalVpnPolicy,
-    ) = withContext(Dispatchers.IO) {
+    ) {
+        withContext(Dispatchers.IO) {
         val ctx = vpnService.applicationContext
         appContext = ctx
         currentPolicy = policy
@@ -160,6 +161,7 @@ class AetherEngine : VpnMethodEngine {
         val result = withTimeoutOrNull(200_000L) { deferred.await() }
             ?: throw IllegalStateException("Aether connect timed out")
         result.getOrThrow()
+        }
     }
 
     override suspend fun stop() = withContext(Dispatchers.IO) {
