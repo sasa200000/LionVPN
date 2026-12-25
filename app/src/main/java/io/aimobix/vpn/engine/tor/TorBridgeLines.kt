@@ -44,7 +44,7 @@ internal object TorBridgeLines {
             require(params.all { it.matches(parameter) }) { "Invalid bridge options on line ${index + 1}" }
             val canonical = buildList {
                 if (transport != null) add(transport)
-                add(ipv4PlaceholderEndpoint(tokens[addressIndex]))
+                add(ipv4PlaceholderEndpoint(tokens[addressIndex], remainder.joinToString(" ")))
                 if (hasFingerprint) add(remainder.first().uppercase(Locale.US))
                 addAll(params)
             }.joinToString(" ")
@@ -65,14 +65,16 @@ internal object TorBridgeLines {
      * MooshVpn's WebTunnelBridge.ipv4PlaceholderLine (hash *31, octet in 1..254).
      * Lines already carrying an IPv4 address are returned unchanged.
      */
-    internal fun ipv4PlaceholderEndpoint(endpoint: String): String {
+    internal fun ipv4PlaceholderEndpoint(endpoint: String, seedExtra: String = ""): String {
         if (!endpoint.startsWith('[')) return endpoint
         val end = endpoint.indexOf(']')
         if (end < 2) return endpoint
         val host = endpoint.substring(1, end)
         if (!isDocumentationIpv6(host)) return endpoint
         val port = endpoint.substring(end + 2).removePrefix(":")
-        return "${documentationIpv4(endpoint)}:$port"
+        // Seed includes any caller-supplied line material (e.g. fingerprint)
+        // so distinct bridges virtually never share one TEST-NET address.
+        return "${documentationIpv4(endpoint + seedExtra)}:$port"
     }
 
     internal fun isDocumentationIpv6(host: String): Boolean {
