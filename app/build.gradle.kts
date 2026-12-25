@@ -274,4 +274,7 @@ dependencies {
     coreLibraryDesugaring(libs.desugar.jdk.libs)
 
     testImplementation(libs.junit)
+    // Real org.json implementation for host unit tests (android.jar stub
+    // throws "not mocked"); must precede the stub on the test classpath.
+    testImplementation(libs.org.json)
 }

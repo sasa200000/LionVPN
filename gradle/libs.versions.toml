@@ -12,6 +12,7 @@ wireguardTunnel = "1.0.20260102"
 eddsa = "0.3.0"
 desugarJdkLibs = "2.1.5"
 junit = "4.13.2"
+orgJson = "20250517"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -36,6 +37,12 @@ eddsa = { group = "net.i2p.crypto", name = "eddsa", version.ref = "eddsa" }
 desugar-jdk-libs = { group = "com.android.tools", name = "desugar_jdk_libs", version.ref = "desugarJdkLibs" }
 
 junit = { group = "junit", name = "junit", version.ref = "junit" }
+# Real org.json for host-side unit tests: the android.jar stub throws
+# "Method ... not mocked" for JSONObject (see testDebugUnitTest run
+# 51713367173). Placing the real jar first on the test classpath wins
+# over the stub for org.json.*, exactly like android.util.Base64 tests
+# use java.util.Base64 instead.
+org-json = { group = "org.json", name = "json", version.ref = "orgJson" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

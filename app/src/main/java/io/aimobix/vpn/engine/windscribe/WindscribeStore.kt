@@ -2,7 +2,6 @@ package io.aimobix.vpn.engine.windscribe
 
 import android.content.Context
 import android.content.SharedPreferences
-import android.util.Base64
 import org.json.JSONObject
 
 /**
@@ -91,7 +90,12 @@ object WindscribeStore {
         prefs(context).edit().putString("credentials_json", json.toString()).apply()
     }
 
-    /** Decodes the base64 serverConfigs resource into its JSON text. */
+    /**
+     * Decodes the base64 serverConfigs resource into its JSON text.
+     * java.util.Base64 (mime decoder tolerates whitespace/newlines like
+     * android DEFAULT) so host unit tests can exercise it without the
+     * not-mocked android stub; desugaring keeps it on API 24+.
+     */
     fun decodeServerConfigs(b64: String): String =
-        String(Base64.decode(b64, Base64.DEFAULT), Charsets.UTF_8)
+        String(java.util.Base64.getMimeDecoder().decode(b64), Charsets.UTF_8)
 }

@@ -32,7 +32,7 @@ class TorBridgeLinesTest {
         val fp = "059AEB126918A33B8246E8136D565FF57753D5CF"
         val line = "webtunnel [2001:db8:63b4:6bd7:a357:7858:898e:718c]:443 $fp url=https://example.org/homesweethome ver=0.0.2"
         val torrc = TorBridgeLines.parse(line).single().torrc
-        assertEquals("webtunnel 192.0.2.230:443 $fp url=https://example.org/homesweethome ver=0.0.2", torrc)
+        assertEquals("Bridge webtunnel 192.0.2.230:443 $fp url=https://example.org/homesweethome ver=0.0.2", torrc)
         // A second distinct endpoint must NOT collapse onto the same TEST-NET address.
         val other = "webtunnel [2001:db8:f7d3:5976:5f99:663b:3ba1:4e3a]:443 05D0531304F2DB161921D6D03CE38DB1CA2332D6 url=https://example.org/other ver=0.0.3"
         val both = TorBridgeLines.parse("$line\n$other")

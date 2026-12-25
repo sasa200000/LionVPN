@@ -427,9 +427,10 @@ class AimobixUnitTest {
     fun psiphonConfig_carriesOfficialEndpointsAndKeys() {
         // Pure-shape checks that do not need a Context: the builder's URL
         // list encoding is the core's contract (base64 URL + attempts).
-        val encoded = android.util.Base64.encodeToString(
+        // java.util.Base64 (host-runnable equivalent of android NO_WRAP):
+        // android.util.Base64 is a not-mocked stub in local unit tests.
+        val encoded = java.util.Base64.getEncoder().withoutPadding().encodeToString(
             "https://example.com/list".toByteArray(Charsets.UTF_8),
-            android.util.Base64.NO_WRAP,
         )
         assertTrue(encoded.isNotBlank())
         assertTrue(PsiphonConfigBuilder.SOCKS_PORT in 1..65535)
@@ -455,7 +456,7 @@ class AimobixUnitTest {
         val bare = WindscribeContract.data("{\"authToken\":\"tok456\"}")
         assertEquals("tok456", bare.optString("authToken"))
         val decoded = WindscribeStore.decodeServerConfigs(
-            android.util.Base64.encodeToString("{\"servers\":{}}".toByteArray(Charsets.UTF_8), android.util.Base64.DEFAULT),
+            java.util.Base64.getEncoder().encodeToString("{\"servers\":{}}".toByteArray(Charsets.UTF_8)),
         )
         assertTrue(decoded.contains("servers"))
     }
