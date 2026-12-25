@@ -293,7 +293,7 @@ def main():
             with open(rules, "rb") as f:
                 data = f.read()
             with open(rules, "wb") as f:
-                f.write(data.replace(b" go.**", b" " + NEW_PKG + b"**"))
+                f.write(data.replace(b" go.**", b" " + NEW_PKG[:-1] + b".**"))
     renamed_abis = []
     for base in ("jni", "lib"):
         d = os.path.join(tmp, base)
@@ -322,7 +322,7 @@ def main():
             if b"go/" in data:
                 problems.append("class %s still references go/ after shade" % name)
         elif name == "proguard.txt":
-            data = data.replace(b" go.**", b" " + NEW_PKG + b"**")
+            data = data.replace(b" go.**", b" " + NEW_PKG[:-1] + b".**")
         out_entries.append((name, data))
     seq_cls = [(n, d) for n, d in out_entries if n == NEW_PKG.decode() + "Seq.class"]
     if not seq_cls:
