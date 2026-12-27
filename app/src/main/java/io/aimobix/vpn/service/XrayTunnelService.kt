@@ -281,7 +281,12 @@ class XrayTunnelService : VpnService() {
         seqClass.methods.firstOrNull { it.name == "setContext" && it.parameterCount == 1 }
             ?.invoke(null, applicationContext)
         val assetDir = applicationContext.filesDir.absolutePath
-        initCoreEnv?.invoke(null, assetDir, "lionvpn-xray")
+        // No XUDP basekey: the core then generates its own random 32-byte key
+        // (xray.xudp.basekey is validated — anything that base64-decodes to
+        // something other than 32 bytes aborts core init). The ID derived from
+        // it is an opaque 8-byte wire field ("no need to check whether it's
+        // empty" per the core), so a per-process random key is fine.
+        initCoreEnv?.invoke(null, assetDir, "")
         return try {
             factory.invoke(null, callback)
         } catch (e: java.lang.reflect.InvocationTargetException) {

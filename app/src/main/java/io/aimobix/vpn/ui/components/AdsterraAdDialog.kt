@@ -42,6 +42,7 @@ import io.aimobix.vpn.model.AppLanguage
 import io.aimobix.vpn.ui.theme.AimobixColors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 
 /**
@@ -107,17 +108,20 @@ fun AdsterraAdDialog(
     LaunchedEffect(loaded, loadFailed) {
         if (!loaded || loadFailed) return@LaunchedEffect
         delay(7_000)
-        val htmlLen = suspendCancellableCoroutine<String?> { cont ->
-            val wv = webView
-            if (wv == null) {
-                cont.resume(null)
-            } else {
-                wv.evaluateJavascript("(document.body ? document.body.innerHTML.length : 0)") { value ->
-                    if (cont.isActive) cont.resume(value)
+        val htmlLen = withTimeoutOrNull(3_000) {
+            suspendCancellableCoroutine<String?> { cont ->
+                val wv = webView
+                if (wv == null) {
+                    cont.resume(null)
+                } else {
+                    wv.evaluateJavascript("(document.body ? document.body.innerHTML.length : 0)") { value ->
+                        if (cont.isActive) cont.resume(value)
+                    }
                 }
             }
         }
-        if ((htmlLen?.trim('"')?.toIntOrNull() ?: 0) < 4) loadFailed = true
+        // Empty body, or a WebView too stuck to even answer JS -> offer fallback.
+        if (htmlLen == null || (htmlLen.trim('"').toIntOrNull() ?: 0) < 4) loadFailed = true
     }
 
     Dialog(
@@ -159,6 +163,21 @@ fun AdsterraAdDialog(
                     color = if (left > 0) AimobixColors.TextSecondary else AimobixColors.ConnectedGreen,
                     modifier = Modifier.weight(1f),
                 )
+                if (onFallbackToHouse != null) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color.White.copy(alpha = 0.08f))
+                            .clickable { onFallbackToHouse() }
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                    ) {
+                        Text(
+                            text = if (isFa) "🏠 داخلی" else "🏠 House",
+                            fontSize = 11.sp,
+                            color = AimobixColors.TextPrimary,
+                        )
+                    }
+                }
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))

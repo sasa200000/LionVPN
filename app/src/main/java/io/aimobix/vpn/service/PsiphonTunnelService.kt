@@ -27,6 +27,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.Socket
 import org.json.JSONObject
 
 /**
@@ -181,15 +184,20 @@ class PsiphonTunnelService : VpnService(), PsiphonTunnel.HostService {
             // The SOCKS listener comes up before the remote tunnel does, and
             // declaring CONNECTED on the listener alone showed a healthy UI over
             // a tunnel that carried no traffic ("connects but the network never
-            // opens"). Wait for the core's own onConnected() signal.
+            // opens"). Gate on an actual data-path probe through the local
+            // SOCKS: a completed CONNECT reply means traffic really flows.
             val tunnelDeadline = SystemClock.elapsedRealtime() + 60_000
+            var dataPathUp = false
             while (SystemClock.elapsedRealtime() < tunnelDeadline && !cancelAttempt) {
-                if (tunnelConnected) break
+                if (socks5DataPathUp(socksPort)) {
+                    dataPathUp = true
+                    break
+                }
                 if (tunnel !== newTunnel) return // superseded by a newer attempt
-                delay(250)
+                delay(1_500)
             }
             check(!cancelAttempt) { "Psiphon connect cancelled" }
-            check(tunnelConnected) { "Psiphon tunnel did not establish (server unreachable?)" }
+            check(dataPathUp) { "Psiphon tunnel did not carry traffic (server unreachable?)" }
             connectedOnce = true
             emitState(
                 STATE_CONNECTED,
@@ -254,6 +262,50 @@ class PsiphonTunnelService : VpnService(), PsiphonTunnel.HostService {
         // call it on a binder/main thread. Callers here are IO coroutines;
         // detach synchronously and stop off-thread inside the mutex scope.
         Thread({ runCatching { t.stop() } }, "psiphon-stop").start()
+    }
+
+    /**
+     * True when a TCP connection can actually be established through Psiphon's
+     * local SOCKS5 listener (greeting + CONNECT handshake against two well-known
+     * anycast IPs). The listener itself comes up before the remote tunnel, so
+     * only a completed CONNECT reply proves the data path works — the UI must
+     * not claim connected over a tunnel that carries nothing.
+     */
+    private fun socks5DataPathUp(port: Int): Boolean {
+        if (port !in 1..65535) return false
+        val targets = listOf(
+            byteArrayOf(1, 1, 1, 1) to 443,
+            byteArrayOf(8, 8, 8, 8) to 53,
+        )
+        for ((ip, dstPort) in targets) {
+            if (cancelAttempt) return false
+            val ok = runCatching {
+                Socket().use { s ->
+                    s.connect(InetSocketAddress(InetAddress.getByAddress(ip), dstPort), 4_000)
+                    s.soTimeout = 4_000
+                    val out = s.getOutputStream()
+                    val inp = s.getInputStream()
+                    out.write(byteArrayOf(0x05, 0x01, 0x00))
+                    out.flush()
+                    val greet = ByteArray(2)
+                    if (inp.read(greet) != 2 || greet[0] != 0x05.toByte()) return@use false
+                    val req = ByteArray(10)
+                    req[0] = 0x05
+                    req[1] = 0x01
+                    req[2] = 0x00
+                    req[3] = 0x01
+                    System.arraycopy(ip, 0, req, 4, 4)
+                    req[8] = (dstPort shr 8).toByte()
+                    req[9] = dstPort.toByte()
+                    out.write(req)
+                    out.flush()
+                    val resp = ByteArray(4)
+                    inp.read(resp) == 4 && resp[1] == 0x00.toByte()
+                }
+            }.getOrDefault(false)
+            if (ok) return true
+        }
+        return false
     }
 
     private fun hevConfig(port: Int): String = """
