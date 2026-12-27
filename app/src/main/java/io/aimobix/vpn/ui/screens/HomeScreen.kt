@@ -60,9 +60,6 @@ import io.aimobix.vpn.service.TelemetrySnapshot
 import io.aimobix.vpn.service.VpnStateBus
 import io.aimobix.vpn.ui.components.ConfigsGlassBadge
 import io.aimobix.vpn.ui.components.ConnectButton
-import io.aimobix.vpn.ui.components.GitHubGlassIcon
-import io.aimobix.vpn.ui.components.TelegramGlassIcon
-import io.aimobix.vpn.ui.components.YouTubeGlassIcon
 import io.aimobix.vpn.ui.components.LiveTelemetryChart
 import io.aimobix.vpn.ui.components.NeonDanceStore
 import io.aimobix.vpn.ui.components.NeonRing
@@ -116,9 +113,6 @@ fun HomeScreen(
     onOpenProtonAuth: () -> Unit,
     onOpenProtonAccount: () -> Unit,
     onOpenMethods: () -> Unit,
-    onGitHubClick: () -> Unit,
-    onTelegramClick: () -> Unit,
-    onYouTubeClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val haptic = LocalHapticFeedback.current
@@ -181,7 +175,7 @@ fun HomeScreen(
             Spacer(modifier = Modifier.height(14.dp))
 
             // Clean floating top row — NO bar background, NO log card, NO border:
-            // VPN name + 3 glossy 3D glass social icons (GitHub, Telegram, YouTube)
+            // VPN wordmark (social icons removed by request)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -204,17 +198,6 @@ fun HomeScreen(
                         ),
                     ),
                 )
-
-                CompositionLocalProvider(LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        GitHubGlassIcon(size = 40.dp, onClick = onGitHubClick)
-                        TelegramGlassIcon(size = 40.dp, onClick = onTelegramClick)
-                        YouTubeGlassIcon(size = 40.dp, onClick = onYouTubeClick)
-                    }
-                }
             }
 
             Spacer(modifier = Modifier.weight(0.28f))

@@ -400,6 +400,8 @@ class OutlineEngine : VpnMethodEngine {
     companion object {
         const val ID = "outline"
         private const val MAX_PROBE = 120
-        private const val PROBE_TIMEOUT_MS = 12_000L
+        // Must outlast the core's own 12s measurement budget plus dispatch
+        // overhead, or slow-but-live servers always time out as "not tested".
+        private const val PROBE_TIMEOUT_MS = 16_000L
     }
 }

@@ -97,7 +97,16 @@ class XrayTunnelService : VpnService() {
             ACTION_PROBE -> {
                 val configFile = intent?.getStringExtra(EXTRA_CONFIG_FILE).orEmpty()
                 val tag = intent?.getStringExtra(EXTRA_TAG).orEmpty()
-                serviceScope.launch { probeOne(configFile, tag) }
+                // If we were started with startForegroundService (background
+                // refresh), the 5s foreground obligation applies to probes too.
+                if (!runningNow) runCatching { promoteForeground("Probing…") }
+                val sid = startId
+                serviceScope.launch {
+                    probeOne(configFile, tag)
+                    // Idle-stop: only when this was the latest start and no
+                    // tunnel is up (newer probes re-deliver with a newer id).
+                    if (!runningNow) runCatching { stopSelf(sid) }
+                }
             }
             ACTION_STOP -> {
                 cancelAttempt = true
@@ -200,17 +209,17 @@ class XrayTunnelService : VpnService() {
     }
 
     private suspend fun probeOne(configFile: String, tag: String) {
-        mutex.lock()
-        try {
-            val configText = runCatching { File(configFile).readText(Charsets.UTF_8) }.getOrNull()
-                ?: return broadcastProbe(tag, -1)
-            val startedAt = SystemClock.elapsedRealtime()
-            val delayMs = measureDelay(configText)
-            val result = if (delayMs != null && delayMs >= 0) (SystemClock.elapsedRealtime() - startedAt).coerceAtLeast(1) else -1L
-            broadcastProbe(tag, result)
-        } finally {
-            mutex.unlock()
-        }
+        // Deliberately NOT under the tunnel mutex: measurements run in the
+        // core's own shared instance (libv2ray_delay), and holding the tunnel
+        // lock serialized every probe behind the slowest one — the engine's
+        // timeout then expired while a probe waited in line, so every ping
+        // came back "not tested".
+        val configText = runCatching { File(configFile).readText(Charsets.UTF_8) }.getOrNull()
+            ?: return broadcastProbe(tag, -1)
+        val startedAt = SystemClock.elapsedRealtime()
+        val delayMs = measureDelay(configText)
+        val result = if (delayMs != null && delayMs >= 0) (SystemClock.elapsedRealtime() - startedAt).coerceAtLeast(1) else -1L
+        broadcastProbe(tag, result)
     }
 
     private fun broadcastProbe(tag: String, delayMs: Long) {
@@ -471,14 +480,17 @@ class XrayTunnelService : VpnService() {
                 putExtra(EXTRA_CONFIG_FILE, configFile)
                 putExtra(EXTRA_TAG, tag)
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                // startService is enough in a running app process; foreground
-                // only if needed for background probe after warmUp.
-                runCatching { context.startForegroundService(intent) }
-                    .onFailure { context.startService(intent) }
-            } else {
-                context.startService(intent)
-            }
+            // Plain startService first: while the configs sheet is open the app
+            // is visible and this is allowed, and a probe-started service has
+            // no foreground obligation. startForegroundService obligates the
+            // service to go foreground within 5s — a probe alone never did,
+            // which killed the process with ForegroundServiceDidNotStartInTime.
+            runCatching { context.startService(intent) }
+                .onFailure {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        runCatching { context.startForegroundService(intent) }
+                    }
+                }
         }
 
         fun stop(context: Context) {

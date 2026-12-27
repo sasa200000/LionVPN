@@ -101,31 +101,28 @@ object XrayConfigBuilder {
             else -> profile.protocol
         })
         when (profile.protocol) {
+            // The bundled core dropped the nested vnext/servers arrays for every
+            // protocol ("removed and migrated to flat settings") — flat form or
+            // the config dies at parse (seen live: VLESS vnext rejection).
             "vmess" -> out.put("settings", JSONObject()
-                .put("vnext", JSONArray().put(JSONObject()
-                    .put("address", profile.server)
-                    .put("port", profile.serverPort)
-                    .put("users", JSONArray().put(JSONObject()
-                        .put("id", profile.password)
-                        .put("security", profile.method.ifBlank { "auto" })
-                        .put("alterId", 0)
-                    )))))
+                .put("address", profile.server)
+                .put("port", profile.serverPort)
+                .put("id", profile.password)
+                .put("security", profile.method.ifBlank { "auto" })
+            )
+            // encryption is mandatory in the flat form (empty -> core error).
             "vless" -> out.put("settings", JSONObject()
-                .put("vnext", JSONArray().put(JSONObject()
-                    .put("address", profile.server)
-                    .put("port", profile.serverPort)
-                    .put("users", JSONArray().put(JSONObject()
-                        .put("id", profile.password)
-                        .put("encryption", profile.method.ifBlank { "none" })
-                        .put("flow", profile.flow.ifBlank { JSONObject.NULL })
-                    )))))
+                .put("address", profile.server)
+                .put("port", profile.serverPort)
+                .put("id", profile.password)
+                .put("encryption", profile.method.ifBlank { "none" })
+                .put("flow", profile.flow.ifBlank { JSONObject.NULL })
+            )
             "trojan" -> out.put("settings", JSONObject()
-                .put("servers", JSONArray().put(JSONObject()
-                    .put("address", profile.server)
-                    .put("port", profile.serverPort)
-                    .put("password", profile.password)
-                    .put("flow", profile.flow.ifBlank { JSONObject.NULL })
-                )))
+                .put("address", profile.server)
+                .put("port", profile.serverPort)
+                .put("password", profile.password)
+            )
             // The bundled core dropped the legacy `settings.servers` array for
             // shadowsocks ("removed and migrated to flat settings") — emit the
             // flat form or every ss:// connect/probe dies at config parse.
@@ -136,26 +133,24 @@ object XrayConfigBuilder {
                 .put("password", profile.password)
             )
             "socks" -> {
-                val server = JSONObject()
+                val settings = JSONObject()
                     .put("address", profile.server)
                     .put("port", profile.serverPort)
                 if (profile.username.isNotBlank()) {
-                    server.put("users", JSONArray().put(JSONObject()
-                        .put("user", profile.username)
-                        .put("pass", profile.password)
-                    ))
+                    settings.put("user", profile.username)
+                    settings.put("pass", profile.password)
                 }
-                out.put("settings", JSONObject().put("servers", JSONArray().put(server)))
+                out.put("settings", settings)
             }
             "http" -> {
-                val server = JSONObject()
+                val settings = JSONObject()
                     .put("address", profile.server)
                     .put("port", profile.serverPort)
                 if (profile.username.isNotBlank()) {
-                    server.put("user", profile.username)
-                    server.put("pass", profile.password)
+                    settings.put("user", profile.username)
+                    settings.put("pass", profile.password)
                 }
-                out.put("settings", JSONObject().put("servers", JSONArray().put(server)))
+                out.put("settings", settings)
             }
             "hysteria2" -> out.put("settings", JSONObject()
                 .put("address", profile.server)
