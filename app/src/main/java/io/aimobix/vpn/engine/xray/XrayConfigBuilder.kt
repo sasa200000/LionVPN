@@ -12,18 +12,29 @@ import org.json.JSONObject
  * wireguard peers, socks/http users. Mux is intentionally off (v2rayNG
  * default off; several protocols forbid it).
  *
- * The config carries a loopback SOCKS inbound only in [probeOnly] mode
- * (latency measurement); the live tunnel config has no inbound because the
- * TUN fd is handed to the core directly (startLoop(config, tunFd)).
+ * The probe config carries a loopback SOCKS inbound (latency measurement);
+ * the live tunnel config carries a TUN inbound — the core only opens the fd
+ * handed by startLoop(config, tunFd) while starting that inbound.
  */
 object XrayConfigBuilder {
 
     const val TUNNEL_TAG = "proxy"
     const val PROBE_SOCKS_PORT = 10819
 
+    /** Matches the VPN interface MTU used by every engine in this app. */
+    private const val TUN_MTU = 1400
+
     fun buildTunnelConfig(profile: XrayProfile, dnsServers: List<String>, blockAds: Boolean, adBlockDomainCount: Int): String {
         val root = baseRoot(dnsServers, blockAds)
-        root.put("inbounds", JSONArray())
+        // The core reads xray.tun.fd ONLY while starting a declared TUN
+        // inbound (proxy/tun.NewTun reads the env). An empty inbounds array
+        // left the descriptor unopened: the tunnel started, "verified", and
+        // carried nothing — "connects but pages never open".
+        val tunInbound = JSONObject()
+            .put("tag", "tun-in")
+            .put("protocol", "tun")
+            .put("settings", JSONObject().put("mtu", TUN_MTU))
+        root.put("inbounds", JSONArray().put(tunInbound))
         val outbounds = JSONArray().put(outboundOf(profile))
         // dns-out + block are referenced by the routing rules.
         outbounds.put(JSONObject().put("tag", "dns-out").put("protocol", "dns"))

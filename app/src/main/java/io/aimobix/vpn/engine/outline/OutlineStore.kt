@@ -43,9 +43,12 @@ object OutlineStore {
 
     private val client: OkHttpClient by lazy {
         OkHttpClient.Builder()
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(30, TimeUnit.SECONDS)
-            .callTimeout(45, TimeUnit.SECONDS)
+            // Short on purpose: refresh must answer in seconds even when the
+            // feed hosts are blackholed — 15/30/45s timeouts made a refresh
+            // take minutes and look dead ("refresh does nothing").
+            .connectTimeout(4, TimeUnit.SECONDS)
+            .readTimeout(6, TimeUnit.SECONDS)
+            .callTimeout(8, TimeUnit.SECONDS)
             .followRedirects(true)
             .followSslRedirects(true)
             .build()

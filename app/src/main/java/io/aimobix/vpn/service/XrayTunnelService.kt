@@ -317,27 +317,26 @@ class XrayTunnelService : VpnService() {
     }
 
     private suspend fun verifyDataPath(): Boolean = withContext(Dispatchers.IO) {
-        val deadline = SystemClock.elapsedRealtime() + 20_000
+        // Verify THROUGH the running core: OkHttp in this process bypasses our
+        // own VPN (addDisallowedApplication), so an HTTP check here only ever
+        // proved the DIRECT connection — a dead tunnel still "verified".
+        // MeasureDelay fetches the URL through the core's outbounds.
+        val core = controller ?: return@withContext false
+        val measure = core.javaClass.methods.firstOrNull {
+            it.name == "measureDelay" && it.parameterCount == 1
+        } ?: return@withContext false
         val urls = listOf(
-            "https://www.google.com/generate_204",
-            "https://www.gstatic.com/generate_204",
             "https://cp.cloudflare.com/generate_204",
+            "https://www.gstatic.com/generate_204",
         )
-        var attempt = 0
-        while (SystemClock.elapsedRealtime() < deadline && !cancelAttempt) {
-            attempt++
-            for (url in urls) {
-                val ok = runCatching {
-                    val request = Request.Builder().url(url)
-                        .header("Cache-Control", "no-cache")
-                        .header("Connection", "close")
-                        .head().build()
-                    probeClient.newCall(request).execute().use { it.isSuccessful }
-                }.getOrDefault(false)
-                if (ok) return@withContext true
+        for (url in urls) {
+            if (cancelAttempt) return@withContext false
+            val delay = try {
+                measure.invoke(core, url)
+            } catch (t: Throwable) {
+                null
             }
-            if (attempt >= 4) break
-            delay(500)
+            if (delay is Number && delay.toLong() >= 0) return@withContext true
         }
         false
     }

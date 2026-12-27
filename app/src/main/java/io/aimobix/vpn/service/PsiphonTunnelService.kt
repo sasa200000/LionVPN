@@ -16,6 +16,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import ca.psiphon.PsiphonTunnel
 import io.aimobix.vpn.MainActivity
+import io.aimobix.vpn.model.LogCategory
 import io.aimobix.vpn.R
 import io.aimobix.vpn.mozilla.Tun2Socks
 import kotlinx.coroutines.CancellationException
@@ -131,6 +132,7 @@ class PsiphonTunnelService : VpnService(), PsiphonTunnel.HostService {
 
             configJsonText = configJson
             tunnelConnected = false
+            AppLog.info(LogCategory.NET, "Psiphon starting core (region=$region)")
             val newTunnel = PsiphonTunnel.newPsiphonTunnel(this)
             newTunnel.setVpnMode(false) // SOCKS mode; we bridge TUN->SOCKS ourselves via hev
             tunnel = newTunnel
@@ -142,9 +144,16 @@ class PsiphonTunnelService : VpnService(), PsiphonTunnel.HostService {
             // is only useful once Psiphon is listening. Budget matches the
             // core's own EstablishTunnelTimeoutSeconds (120s) with headroom.
             val deadline = SystemClock.elapsedRealtime() + 150_000
+            var socksWaitStart = SystemClock.elapsedRealtime()
+            var socksWaitLogged = 0L
             while (SystemClock.elapsedRealtime() < deadline && !cancelAttempt) {
                 if (socksPort in 1..65535) break
                 if (tunnel !== newTunnel) break
+                val waited = SystemClock.elapsedRealtime() - socksWaitStart
+                if (waited - socksWaitLogged >= 15_000) {
+                    socksWaitLogged = waited
+                    AppLog.info(LogCategory.NET, "Psiphon waiting for local SOCKS (${waited / 1000}s/150s)")
+                }
                 delay(250)
             }
             check(!cancelAttempt) { "Psiphon connect cancelled" }
@@ -186,16 +195,25 @@ class PsiphonTunnelService : VpnService(), PsiphonTunnel.HostService {
             // a tunnel that carried no traffic ("connects but the network never
             // opens"). Gate on an actual data-path probe through the local
             // SOCKS: a completed CONNECT reply means traffic really flows.
-            val tunnelDeadline = SystemClock.elapsedRealtime() + 60_000
+            AppLog.info(LogCategory.NET, "Psiphon TUN up; waiting for traffic to actually flow…")
+            val pathStart = SystemClock.elapsedRealtime()
+            val tunnelDeadline = pathStart + 60_000
             var dataPathUp = false
+            var pathLogged = 0L
             while (SystemClock.elapsedRealtime() < tunnelDeadline && !cancelAttempt) {
                 if (socks5DataPathUp(socksPort)) {
                     dataPathUp = true
                     break
                 }
                 if (tunnel !== newTunnel) return // superseded by a newer attempt
+                val waited = SystemClock.elapsedRealtime() - pathStart
+                if (waited - pathLogged >= 10_000) {
+                    pathLogged = waited
+                    AppLog.info(LogCategory.NET, "Psiphon data path not up yet (${waited / 1000}s/60s)")
+                }
                 delay(1_500)
             }
+            if (dataPathUp) AppLog.info(LogCategory.NET, "Psiphon data path verified — traffic flows")
             check(!cancelAttempt) { "Psiphon connect cancelled" }
             check(dataPathUp) { "Psiphon tunnel did not carry traffic (server unreachable?)" }
             connectedOnce = true
@@ -338,6 +356,7 @@ class PsiphonTunnelService : VpnService(), PsiphonTunnel.HostService {
 
     override fun onListeningSocksProxyPort(port: Int) {
         socksPort = port
+        AppLog.info(LogCategory.NET, "Psiphon local SOCKS listening on 127.0.0.1:$port")
         emitState(STATE_CONNECTING, "", "Psiphon SOCKS listening…", "")
     }
 
@@ -362,8 +381,7 @@ class PsiphonTunnelService : VpnService(), PsiphonTunnel.HostService {
     }
 
     override fun onConnected() {
-        // Tunnel up at the Psiphon layer — this is the signal startTunnel()
-        // waits for before declaring CONNECTED.
+        AppLog.info(LogCategory.NET, "Psiphon core reports tunnel connected")
         tunnelConnected = true
         emitState(STATE_CONNECTING, "", "Psiphon tunnel up…", "")
     }

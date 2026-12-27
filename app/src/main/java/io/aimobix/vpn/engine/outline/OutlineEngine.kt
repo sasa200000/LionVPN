@@ -327,11 +327,19 @@ class OutlineEngine : VpnMethodEngine {
         return OutlineStore.selectedTag(ctx)
     }
 
+    private var probeFingerprint: String? = null
+
     private fun launchProbeAll(context: Context) {
+        val profiles = cachedProfiles
+        if (profiles.isEmpty()) return
+        // Re-refreshing the SAME list must not kill the running batch: rapid
+        // re-taps cancelled every probe before it could answer, so no ping ever
+        // appeared ("refresh does nothing").
+        val fingerprint = profiles.joinToString("\u0001") { "${it.tag}|${it.server}:${it.serverPort}" }
+        if (probeJob?.isActive == true && fingerprint == probeFingerprint) return
         probeJob?.cancel()
+        probeFingerprint = fingerprint
         probeJob = scope.launch {
-            val profiles = cachedProfiles
-            if (profiles.isEmpty()) return@launch
             val semaphore = Semaphore(4)
             val jobs = profiles.take(MAX_PROBE).map { profile ->
                 launch {
