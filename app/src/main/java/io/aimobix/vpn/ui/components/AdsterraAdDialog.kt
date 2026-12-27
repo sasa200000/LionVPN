@@ -41,6 +41,8 @@ import androidx.compose.ui.window.DialogProperties
 import io.aimobix.vpn.model.AppLanguage
 import io.aimobix.vpn.ui.theme.AimobixColors
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 
 /**
  * Rewarded ad from Adsterra, shown full-screen.
@@ -63,6 +65,7 @@ fun AdsterraAdDialog(
     onRewarded: () -> Unit,
     onClosed: () -> Unit,
     onFailed: (String) -> Unit,
+    onFallbackToHouse: (() -> Unit)? = null,
 ) {
     if (!visible) return
     val isFa = language == AppLanguage.FA
@@ -96,6 +99,25 @@ fun AdsterraAdDialog(
     LaunchedEffect(visible) {
         delay(12_000)
         if (!loaded) loaded = true
+    }
+    // Blank-page guard: some networks answer with an empty 200 (or the
+    // interstitial never executes), which used to sit on screen as a white
+    // box. If the body is still empty a few seconds after load, show the
+    // fallback instead.
+    LaunchedEffect(loaded, loadFailed) {
+        if (!loaded || loadFailed) return@LaunchedEffect
+        delay(7_000)
+        val htmlLen = suspendCancellableCoroutine<String?> { cont ->
+            val wv = webView
+            if (wv == null) {
+                cont.resume(null)
+            } else {
+                wv.evaluateJavascript("(document.body ? document.body.innerHTML.length : 0)") { value ->
+                    if (cont.isActive) cont.resume(value)
+                }
+            }
+        }
+        if ((htmlLen?.trim('"')?.toIntOrNull() ?: 0) < 4) loadFailed = true
     }
 
     Dialog(
@@ -166,6 +188,10 @@ fun AdsterraAdDialog(
                 AndroidView(
                     factory = { viewCtx ->
                         WebView(viewCtx).apply {
+                            // The ad page sets cookies (incl. the CDN challenge
+                            // clearance) — without them it renders a blank box.
+                            android.webkit.CookieManager.getInstance().setAcceptCookie(true)
+                            android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                             settings.javaScriptEnabled = true
                             settings.domStorageEnabled = true
                             settings.mediaPlaybackRequiresUserGesture = false
@@ -221,6 +247,22 @@ fun AdsterraAdDialog(
                             color = AimobixColors.TextSecondary,
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                         )
+                        if (onFallbackToHouse != null) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(AimobixColors.ConnectedGreen.copy(alpha = 0.22f))
+                                    .clickable { onFallbackToHouse() }
+                                    .padding(horizontal = 16.dp, vertical = 9.dp),
+                            ) {
+                                Text(
+                                    text = if (isFa) "تبلیغ داخلی ببین (همیشه کار می‌کند)" else "Watch the built-in ad (always works)",
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = AimobixColors.TextPrimary,
+                                )
+                            }
+                        }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Box(
                                 modifier = Modifier

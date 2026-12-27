@@ -49,6 +49,8 @@ class PsiphonTunnelService : VpnService(), PsiphonTunnel.HostService {
     @Volatile private var tunnel: PsiphonTunnel? = null
     @Volatile private var tunFd: ParcelFileDescriptor? = null
     @Volatile private var socksPort: Int = 0
+    /** True only once the Psiphon core itself reports the remote tunnel up. */
+    @Volatile private var tunnelConnected = false
     @Volatile private var cancelAttempt = false
     @Volatile private var connectedOnce = false
     @Volatile private var exitIp: String = ""
@@ -125,6 +127,7 @@ class PsiphonTunnelService : VpnService(), PsiphonTunnel.HostService {
             emitState(STATE_CONNECTING, "", "Psiphon connecting…", "")
 
             configJsonText = configJson
+            tunnelConnected = false
             val newTunnel = PsiphonTunnel.newPsiphonTunnel(this)
             newTunnel.setVpnMode(false) // SOCKS mode; we bridge TUN->SOCKS ourselves via hev
             tunnel = newTunnel
@@ -175,6 +178,18 @@ class PsiphonTunnelService : VpnService(), PsiphonTunnel.HostService {
             check(started) { "Psiphon TUN bridge (hev) did not start" }
             delay(300)
             check(Tun2Socks.running) { "Psiphon TUN bridge stopped during startup" }
+            // The SOCKS listener comes up before the remote tunnel does, and
+            // declaring CONNECTED on the listener alone showed a healthy UI over
+            // a tunnel that carried no traffic ("connects but the network never
+            // opens"). Wait for the core's own onConnected() signal.
+            val tunnelDeadline = SystemClock.elapsedRealtime() + 60_000
+            while (SystemClock.elapsedRealtime() < tunnelDeadline && !cancelAttempt) {
+                if (tunnelConnected) break
+                if (tunnel !== newTunnel) return // superseded by a newer attempt
+                delay(250)
+            }
+            check(!cancelAttempt) { "Psiphon connect cancelled" }
+            check(tunnelConnected) { "Psiphon tunnel did not establish (server unreachable?)" }
             connectedOnce = true
             emitState(
                 STATE_CONNECTED,
@@ -229,6 +244,7 @@ class PsiphonTunnelService : VpnService(), PsiphonTunnel.HostService {
     }
 
     private fun stopTunnelQuiet() {
+        tunnelConnected = false
         val t = tunnel ?: return
         tunnel = null
         socksPort = 0
@@ -285,6 +301,7 @@ class PsiphonTunnelService : VpnService(), PsiphonTunnel.HostService {
     override fun getPsiphonConfig(): String = configJsonText
 
     override fun onConnecting() {
+        tunnelConnected = false
         if (connectedOnce) {
             // A connecting notice after a working tunnel is a drop: the core is
             // re-establishing. Surface it so the UI does not claim healthy.
@@ -293,8 +310,9 @@ class PsiphonTunnelService : VpnService(), PsiphonTunnel.HostService {
     }
 
     override fun onConnected() {
-        // Tunnel up at the Psiphon layer. The TUN comes up right after the
-        // SOCKS listener; startTunnel() declares CONNECTED once hev runs.
+        // Tunnel up at the Psiphon layer — this is the signal startTunnel()
+        // waits for before declaring CONNECTED.
+        tunnelConnected = true
         emitState(STATE_CONNECTING, "", "Psiphon tunnel up…", "")
     }
 

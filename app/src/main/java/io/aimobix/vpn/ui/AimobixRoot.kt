@@ -325,6 +325,9 @@ fun AimobixRoot(
     // The built-in house ad is the default rewarded-ad player until a real
     // ad network replaces it via SessionClock.setAdPlayer(...).
     var houseAdOpen by remember { mutableStateOf(false) }
+    // Set when the network ad page fails to render (blank/blocked): the
+    // built-in house ad always works, so the reward flow never dead-ends.
+    var forceHouseAd by remember { mutableStateOf(false) }
     var houseAdReward by remember { mutableStateOf<(() -> Unit)?>(null) }
     var houseAdFail by remember { mutableStateOf<((String) -> Unit)?>(null) }
     LaunchedEffect(Unit) {
@@ -335,7 +338,7 @@ fun AimobixRoot(
         })
     }
     // Real ad network when configured, the built-in house ad otherwise.
-    if (SessionClock.adUrl.isNotBlank()) {
+    if (SessionClock.adUrl.isNotBlank() && !forceHouseAd) {
         AdsterraAdDialog(
             visible = houseAdOpen,
             adUrl = SessionClock.adUrl,
@@ -358,6 +361,7 @@ fun AimobixRoot(
                 houseAdReward = null
                 houseAdFail = null
             },
+            onFallbackToHouse = { forceHouseAd = true },
         )
     } else {
         HouseAdDialog(

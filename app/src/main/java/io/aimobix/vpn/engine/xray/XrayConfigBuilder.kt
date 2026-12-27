@@ -126,13 +126,15 @@ object XrayConfigBuilder {
                     .put("password", profile.password)
                     .put("flow", profile.flow.ifBlank { JSONObject.NULL })
                 )))
+            // The bundled core dropped the legacy `settings.servers` array for
+            // shadowsocks ("removed and migrated to flat settings") — emit the
+            // flat form or every ss:// connect/probe dies at config parse.
             "shadowsocks" -> out.put("settings", JSONObject()
-                .put("servers", JSONArray().put(JSONObject()
-                    .put("address", profile.server)
-                    .put("port", profile.serverPort)
-                    .put("method", profile.method.ifBlank { "2022-blake3-aes-128-gcm" })
-                    .put("password", profile.password)
-                )))
+                .put("address", profile.server)
+                .put("port", profile.serverPort)
+                .put("method", profile.method.ifBlank { "2022-blake3-aes-128-gcm" })
+                .put("password", profile.password)
+            )
             "socks" -> {
                 val server = JSONObject()
                     .put("address", profile.server)
