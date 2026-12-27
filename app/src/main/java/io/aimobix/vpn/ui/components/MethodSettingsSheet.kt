@@ -270,6 +270,8 @@ fun MethodSettingsSheet(
                         PsiphonSettingsPanel(language = language, onChanged = onTorSettingsChanged)
                     } else if (activeMethod.id == "xray") {
                         XraySettingsPanel(language = language, onChanged = onTorSettingsChanged)
+                    } else if (activeMethod.id == io.aimobix.vpn.engine.outline.OutlineEngine.ID) {
+                        OutlineSettingsPanel(language = language, onChanged = onTorSettingsChanged)
                     } else if (activeMethod.id == "tor") {
                         TorSettingsPanel(language = language, onChanged = onTorSettingsChanged)
                     } else if (activeMethod.id == LanternEngine.ID) {
