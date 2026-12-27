@@ -1,6 +1,7 @@
 package io.aimobix.vpn.worker
 
 import android.content.Context
+import android.util.Log
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -35,21 +36,31 @@ class AdBlockUpdateWorker(
         private const val WORK_NAME = "aimobix_adblock_15m_sync"
 
         fun schedule(context: Context) {
-            val constraints = Constraints.Builder()
-                .setRequiredNetworkType(NetworkType.CONNECTED)
-                .build()
-            val request = PeriodicWorkRequestBuilder<AdBlockUpdateWorker>(15, TimeUnit.MINUTES)
-                .setConstraints(constraints)
-                .build()
-            WorkManager.getInstance(context.applicationContext).enqueueUniquePeriodicWork(
-                WORK_NAME,
-                ExistingPeriodicWorkPolicy.UPDATE,
-                request,
-            )
+            // A WorkManager failure must never take the caller's process down:
+            // the cost is one skipped periodic sync, not a dead app/engine.
+            runCatching {
+                val constraints = Constraints.Builder()
+                    .setRequiredNetworkType(NetworkType.CONNECTED)
+                    .build()
+                val request = PeriodicWorkRequestBuilder<AdBlockUpdateWorker>(15, TimeUnit.MINUTES)
+                    .setConstraints(constraints)
+                    .build()
+                WorkManager.getInstance(context.applicationContext).enqueueUniquePeriodicWork(
+                    WORK_NAME,
+                    ExistingPeriodicWorkPolicy.UPDATE,
+                    request,
+                )
+            }.onFailure {
+                Log.w("AdBlockUpdateWorker", "schedule skipped: $it")
+            }
         }
 
         fun cancel(context: Context) {
-            WorkManager.getInstance(context.applicationContext).cancelUniqueWork(WORK_NAME)
+            runCatching {
+                WorkManager.getInstance(context.applicationContext).cancelUniqueWork(WORK_NAME)
+            }.onFailure {
+                Log.w("AdBlockUpdateWorker", "cancel skipped: $it")
+            }
         }
     }
 }
