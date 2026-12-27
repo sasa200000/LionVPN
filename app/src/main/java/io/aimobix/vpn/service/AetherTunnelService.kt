@@ -55,7 +55,11 @@ class AetherTunnelService : VpnService() {
     @Volatile private var cancelAttempt = false
     @Volatile private var runningNow = false
     private var logJob: Job? = null
-    private val mutex = java.util.concurrent.locks.ReentrantLock()
+    // Suspending mutex, NOT a ReentrantLock: startTunnel/stopTunnelAndSelf are
+    // coroutines that resume on a different thread than the one that locked, and
+    // a ReentrantLock only unlocks from its owner thread — that mismatch threw
+    // IllegalMonitorStateException and killed every Aether connect attempt.
+    private val mutex = kotlinx.coroutines.sync.Mutex()
 
     override fun onBind(intent: Intent?): IBinder? = null
 

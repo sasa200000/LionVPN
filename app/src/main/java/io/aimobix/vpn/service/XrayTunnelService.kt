@@ -256,9 +256,11 @@ class XrayTunnelService : VpnService() {
     }
 
     private fun newController(): Any {
-        // xr.Libv2ray.newCoreController(CoreCallbackHandler) — shaded.
-        val libClass = Class.forName("xr.Libv2ray")
-        val callbackClass = Class.forName("xr.CoreCallbackHandler")
+        // libv2ray.Libv2ray.newCoreController(CoreCallbackHandler). The shade step
+        // only swaps the gomobile runtime go/** -> xr/** (same-length rename); the
+        // core classes keep their upstream package `libv2ray`.
+        val libClass = Class.forName("libv2ray.Libv2ray")
+        val callbackClass = Class.forName("libv2ray.CoreCallbackHandler")
         val callback = java.lang.reflect.Proxy.newProxyInstance(
             libClass.classLoader, arrayOf(callbackClass)
         ) { _, method, args ->
@@ -288,7 +290,7 @@ class XrayTunnelService : VpnService() {
     }
 
     private fun measureDelay(configText: String): Long? {
-        val libClass = runCatching { Class.forName("xr.Libv2ray") }.getOrNull() ?: return null
+        val libClass = runCatching { Class.forName("libv2ray.Libv2ray") }.getOrNull() ?: return null
         val method = libClass.methods.firstOrNull {
             it.name == "measureOutboundDelay" && it.parameterCount == 2
         } ?: return null

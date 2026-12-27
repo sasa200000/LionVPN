@@ -66,6 +66,21 @@ object LionSounds {
             "deep", "پایین و آرام", "Deep calm",
             listOf(PROMPT to 180, PROMPT to 180, ACK to 300),
         ),
+        Sound(
+            "triple", "سه ضربه", "Triple",
+            listOf(BEEP to 80, BEEP2 to 80, ACK to 260),
+        ),
+        Sound(
+            "spark", "جرقه", "Spark",
+            listOf(BEEP2 to 70, ACK to 90, BEEP2 to 70, ACK to 200),
+        ),
+        Sound(
+            "orbit", "مدار", "Orbit",
+            listOf(PROMPT to 100, BEEP to 100, PROMPT to 100, ACK to 240),
+        ),
+        // Sentinel: never plays its own (empty) notes — playConnect() picks a
+        // different chime from the list above on every connect.
+        Sound(KEY_RANDOM, "هر بار صدای جدید", "Random each time", emptyList()),
     )
 
     /** Played when the tunnel drops or an error is shown. */
@@ -75,6 +90,8 @@ object LionSounds {
     const val KEY_ENABLED = "sounds_enabled"
     const val KEY_CONNECT_SOUND = "connect_sound"
     const val KEY_DISCONNECT_SOUND = "disconnect_sound"
+    /** Sentinel sound key: a different chime on every connect. */
+    const val KEY_RANDOM = "random"
 
     private val _enabled = mutableStateOf(true)
     val enabled: State<Boolean> get() = _enabled
@@ -88,6 +105,7 @@ object LionSounds {
     @Volatile private var loaded = false
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var playJob: Job? = null
+    private var lastRandomKey: String? = null
     @Volatile private var tone: ToneGenerator? = null
 
     fun ensureLoaded(context: Context) {
@@ -132,7 +150,15 @@ object LionSounds {
         ensureLoaded(context)
         if (!_enabled.value) return
         val sound = index?.let { ConnectSounds.getOrNull(it) } ?: current(context)
-        play(sound.notes)
+        if (sound.key == KEY_RANDOM) {
+            // Random: a different chime on every connect, never twice in a row.
+            val options = ConnectSounds.filter { it.key != KEY_RANDOM }
+            val pick = options.filter { it.key != lastRandomKey }.randomOrNull() ?: options.random()
+            lastRandomKey = pick.key
+            play(pick.notes)
+        } else {
+            play(sound.notes)
+        }
     }
 
     fun playDisconnect(context: Context) {

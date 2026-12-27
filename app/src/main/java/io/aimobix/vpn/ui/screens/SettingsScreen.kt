@@ -1386,6 +1386,18 @@ private fun AccordionSettingsCard(
         animationSpec = tween(220),
         label = "accordionArrow",
     )
+    // «رقص نور» around every settings card: honours the master switch, and a
+    // stable per-card offset keeps neighbouring cards' colours out of phase.
+    val ringOn = rememberNeonEnabled()
+    val ringShape = rememberNeonShape()
+    val ringOffset = remember { (0..5).random() }
+    NeonRing(
+        shape = ringShape,
+        enabled = ringOn,
+        modifier = Modifier.fillMaxWidth(),
+        strokeWidth = 1.6.dp,
+        offset = ringOffset,
+    ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1454,6 +1466,7 @@ private fun AccordionSettingsCard(
                 content()
             }
         }
+    }
     }
 }
 
