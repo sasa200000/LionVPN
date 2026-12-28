@@ -8,6 +8,8 @@ import io.aimobix.vpn.engine.aether.AetherEngine
 import io.aimobix.vpn.engine.windscribe.WindscribeEngine
 import io.aimobix.vpn.engine.psiphon.PsiphonEngine
 import io.aimobix.vpn.engine.xray.XrayEngine
+import io.aimobix.vpn.engine.singbox.SingBoxEngine
+import io.aimobix.vpn.engine.mihomo.MihomoEngine
 
 /**
  * Central pluggable registry for Aimobix connection methods.
@@ -25,6 +27,8 @@ object MethodRegistry {
         PsiphonEngine(),
         AetherEngine(),
         WindscribeEngine(),
+        SingBoxEngine(),
+        MihomoEngine(),
         // DnsScannerEngine temporarily removed from the roster (user request, 2026-12-15):
         // its classes stay in the tree, only the method entry is unregistered.
         // Future methods plug in here seamlessly without modifying UI screens.

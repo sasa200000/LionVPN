@@ -26,6 +26,9 @@
 # Keep VPN service, Quick Settings tile, and WorkManager entry points.
 -keep class io.aimobix.vpn.service.AimobixVpnService { *; }
 -keep class io.aimobix.vpn.service.ProtonTunnelService { *; }
+-keep class io.aimobix.vpn.service.SingBoxTunnelService { *; }
+-keep class io.aimobix.vpn.service.MihomoTunnelService { *; }
+-keep class io.aimobix.vpn.service.NativeCoreTunnelService { *; }
 -keep class io.aimobix.vpn.engine.proton.ProtonStealthRelay { *; }
 -keep class io.aimobix.vpn.engine.proton.ProtonStealthRelay$** { *; }
 -keep class io.aimobix.vpn.service.AimobixTileService { *; }
