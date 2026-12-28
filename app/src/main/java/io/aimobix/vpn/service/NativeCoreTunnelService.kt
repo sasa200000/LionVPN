@@ -58,6 +58,10 @@ abstract class NativeCoreTunnelService : VpnService() {
     /** Optional pre-flight (e.g. `mihomo -t -f cfg`); throw to abort the connect. */
     protected open fun preflight(exe: File, configPath: String, dataDir: File) {}
 
+    /** Per-method broadcast channels so two cores never cross-talk. */
+    protected open val broadcastStateAction: String = BROADCAST_STATE
+    protected open val broadcastProbeAction: String = BROADCAST_PROBE
+
     private val serviceScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private val processRef = AtomicReference<Process?>(null)
     @Volatile private var tunFd: ParcelFileDescriptor? = null
@@ -292,7 +296,7 @@ abstract class NativeCoreTunnelService : VpnService() {
     }
 
     private fun emitProbe(tag: String, delayMs: Long) {
-        val intent = Intent(BROADCAST_PROBE).apply {
+        val intent = Intent(broadcastProbeAction).apply {
             setPackage(packageName)
             putExtra(EXTRA_TAG, tag)
             putExtra(EXTRA_DELAY_MS, delayMs)
@@ -399,7 +403,7 @@ abstract class NativeCoreTunnelService : VpnService() {
     // ------------------------------------------------------------ notify
 
     private fun emitState(state: String, location: String, detail: String, error: String) {
-        val intent = Intent(BROADCAST_STATE).apply {
+        val intent = Intent(broadcastStateAction).apply {
             setPackage(packageName)
             putExtra(EXTRA_STATE, state)
             putExtra(EXTRA_LOCATION, location)

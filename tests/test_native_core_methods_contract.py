@@ -11,6 +11,21 @@ class NativeCoreMethodsContractTests(unittest.TestCase):
     def read(self, rel):
         return (ROOT / rel).read_text()
 
+    def test_engines_and_services_share_the_same_broadcast_channels(self):
+        channels = self.read('app/src/main/java/io/aimobix/vpn/engine/core/NativeCoreChannels.kt')
+        for name in ('SINGBOX_STATE', 'SINGBOX_PROBE', 'MIHOMO_STATE', 'MIHOMO_PROBE'):
+            self.assertIn(name, channels)
+        for path, prefix in (
+            ('app/src/singboxFull/java/io/aimobix/vpn/engine/singbox/SingBoxEngine.kt', 'SINGBOX'),
+            ('app/src/mihomoFull/java/io/aimobix/vpn/engine/mihomo/MihomoEngine.kt', 'MIHOMO'),
+        ):
+            src = self.read(path)
+            self.assertIn(f'NativeCoreChannels.{prefix}_STATE', src)
+            self.assertIn(f'NativeCoreChannels.{prefix}_PROBE', src)
+        base = self.read('app/src/main/java/io/aimobix/vpn/service/NativeCoreTunnelService.kt')
+        self.assertIn('protected open val broadcastStateAction', base)
+        self.assertIn('Intent(broadcastStateAction)', base)
+
     def test_both_engines_are_registered(self):
         registry = self.read('app/src/main/java/io/aimobix/vpn/engine/MethodRegistry.kt')
         self.assertIn('SingBoxEngine()', registry)
@@ -73,11 +88,13 @@ class NativeCoreMethodsContractTests(unittest.TestCase):
         self.assertIn('"libsingbox.so"', singbox)
         self.assertIn('listOf("run", "-c", configPath)', singbox)
         self.assertIn('socksPort: Int = 20812', singbox)
+        self.assertIn('SINGBOX_STATE', singbox)
         mihomo = self.read('app/src/main/java/io/aimobix/vpn/service/MihomoTunnelService.kt')
         self.assertIn('"libmihomo.so"', mihomo)
         self.assertIn('listOf("-f", configPath)', mihomo)
         self.assertIn('"-t", "-f", configPath', mihomo)
         self.assertIn('socksPort: Int = 20813', mihomo)
+        self.assertIn('MIHOMO_STATE', mihomo)
 
     def test_tun_is_only_established_after_the_core_answers(self):
         base = self.read('app/src/main/java/io/aimobix/vpn/service/NativeCoreTunnelService.kt')

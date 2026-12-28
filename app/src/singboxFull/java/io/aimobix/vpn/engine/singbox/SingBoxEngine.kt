@@ -15,8 +15,8 @@ class SingBoxEngine : NativeCoreEngine(
     coreId = ID,
     coreTag = "sing-box",
     store = SingBoxStore,
-    broadcastStateAction = SingBoxTunnelService.BROADCAST_STATE,
-    broadcastProbeAction = SingBoxTunnelService.BROADCAST_PROBE,
+    broadcastStateAction = io.aimobix.vpn.engine.core.NativeCoreChannels.SINGBOX_STATE,
+    broadcastProbeAction = io.aimobix.vpn.engine.core.NativeCoreChannels.SINGBOX_PROBE,
     startCore = { ctx, configFile, label, mtu, dns, excluded ->
         SingBoxTunnelService.start(ctx, configFile, label, mtu, dns, excluded)
     },

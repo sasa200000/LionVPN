@@ -15,8 +15,8 @@ class MihomoEngine : NativeCoreEngine(
     coreId = ID,
     coreTag = "Mihomo",
     store = MihomoStore,
-    broadcastStateAction = MihomoTunnelService.BROADCAST_STATE,
-    broadcastProbeAction = MihomoTunnelService.BROADCAST_PROBE,
+    broadcastStateAction = io.aimobix.vpn.engine.core.NativeCoreChannels.MIHOMO_STATE,
+    broadcastProbeAction = io.aimobix.vpn.engine.core.NativeCoreChannels.MIHOMO_PROBE,
     startCore = { ctx, configFile, label, mtu, dns, excluded ->
         MihomoTunnelService.start(ctx, configFile, label, mtu, dns, excluded)
     },

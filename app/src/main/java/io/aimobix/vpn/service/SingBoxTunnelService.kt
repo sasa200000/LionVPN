@@ -12,11 +12,10 @@ class SingBoxTunnelService : NativeCoreTunnelService() {
     override val socksPort: Int = 20812
     override fun runArgs(configPath: String): List<String> = listOf("run", "-c", configPath)
     override fun notificationId(): Int = 4210
+    override val broadcastStateAction: String = io.aimobix.vpn.engine.core.NativeCoreChannels.SINGBOX_STATE
+    override val broadcastProbeAction: String = io.aimobix.vpn.engine.core.NativeCoreChannels.SINGBOX_PROBE
 
     companion object {
-        const val BROADCAST_STATE = "io.aimobix.vpn.singbox.STATE"
-        const val BROADCAST_PROBE = "io.aimobix.vpn.singbox.PROBE_RESULT"
-
         fun start(
             context: Context,
             configFile: String,

@@ -16,6 +16,8 @@ class MihomoTunnelService : NativeCoreTunnelService() {
     override val socksPort: Int = 20813
     override fun runArgs(configPath: String): List<String> = listOf("-f", configPath)
     override fun notificationId(): Int = 4211
+    override val broadcastStateAction: String = io.aimobix.vpn.engine.core.NativeCoreChannels.MIHOMO_STATE
+    override val broadcastProbeAction: String = io.aimobix.vpn.engine.core.NativeCoreChannels.MIHOMO_PROBE
 
     override fun preflight(exe: File, configPath: String, dataDir: File) {
         val test = ProcessBuilder(exe.absolutePath, "-t", "-f", configPath)
@@ -28,9 +30,6 @@ class MihomoTunnelService : NativeCoreTunnelService() {
     }
 
     companion object {
-        const val BROADCAST_STATE = "io.aimobix.vpn.mihomo.STATE"
-        const val BROADCAST_PROBE = "io.aimobix.vpn.mihomo.PROBE_RESULT"
-
         fun start(
             context: Context,
             configFile: String,
