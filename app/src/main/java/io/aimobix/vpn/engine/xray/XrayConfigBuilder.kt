@@ -298,7 +298,7 @@ object XrayConfigBuilder {
             if (alpnList.isNotEmpty()) tls.put("alpn", JSONArray(alpnList))
             else if (profile.protocol == "hysteria2") tls.put("alpn", JSONArray().put("h3"))
             if (security == "reality") {
-                if (profile.publicKey.isNotBlank()) tls.put("publicKey", profile.publicKey)
+                if (profile.publicKey.isNotBlank()) tls.put("publicKey", normalizeRealityKey(profile.publicKey))
                 if (profile.shortId.isNotBlank()) tls.put("shortId", profile.shortId)
                 if (profile.spiderX.isNotBlank()) tls.put("spiderX", profile.spiderX)
                 if (profile.fingerprint.isBlank()) tls.put("fingerprint", "chrome")
@@ -325,6 +325,16 @@ object XrayConfigBuilder {
             .put("path", JSONArray(paths))
             .put("headers", headers)
     }
+
+    /**
+     * REALITY public key: Xray 26.x decodes it with raw URL-safe base64, so a
+     * padded key ("...=") or a standard-alphabet key ("+"/") is rejected with
+     * `Failed to build REALITY config` and the core never starts - the connect
+     * then times out. Share links carry the key exactly as the panel emitted
+     * it, so it must be normalized here rather than trusted verbatim.
+     */
+    private fun normalizeRealityKey(key: String): String =
+        key.trim().replace('+', '-').replace('/', '_').trimEnd('=')
 
     private fun normalizeHopInterval(raw: String): String {
         val text = raw.trim()

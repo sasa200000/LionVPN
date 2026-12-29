@@ -22,6 +22,18 @@ object SingBoxConfigBuilder {
     const val PROXY_TAG = "proxy"
     const val DIRECT_TAG = "direct"
     const val DNS_TAG = "dns"
+    /** IP-literal bootstrap server used to resolve domain-addressed DNS servers. */
+    const val BOOTSTRAP_TAG = "bootstrap"
+    const val BOOTSTRAP_SERVER = "1.1.1.1"
+
+    private fun isIpLiteral(host: String): Boolean {
+        val h = host.trim().removePrefix("[").removeSuffix("]")
+        if (h.isEmpty()) return false
+        if (h.contains(':')) return h.length <= 45 && h.split("::").size <= 2
+        val parts = h.split('.')
+        if (parts.size != 4) return false
+        return parts.all { p -> p.isNotEmpty() && p.length <= 3 && p.all { it in '0'..'9' } && p.toInt() <= 255 }
+    }
     const val WG_TAG = "wg-ep"
     const val ULA_ADDRESS = "fd00:dead:beef::1/128"
 
@@ -32,7 +44,8 @@ object SingBoxConfigBuilder {
     ): String {
         val root = JSONObject()
         root.put("log", JSONObject().put("level", "warn").put("timestamp", false))
-        root.put("dns", dns(dnsServers))
+        val (dnsObj, resolverTag) = dnsSection(dnsServers)
+        root.put("dns", dnsObj)
 
         root.put("inbounds", JSONArray().put(
             JSONObject()
@@ -43,6 +56,11 @@ object SingBoxConfigBuilder {
                 .put("set_system_proxy", false),
         ))
 
+        // No `dns` outbound anywhere: sing-box removed that outbound type in
+        // 1.13.0, and a config containing one is rejected at decode time - the
+        // listener never binds, so the SOCKS readiness poll always times out and
+        // every connect fails. DNS is served by the `dns` section plus the
+        // hijack-dns route rule instead.
         val wireguard = profile.protocol.equals("wireguard", ignoreCase = true)
         if (wireguard) {
             root.put("endpoints", JSONArray().put(wireguardEndpoint(profile)))
@@ -51,13 +69,11 @@ object SingBoxConfigBuilder {
                     .put("type", "selector")
                     .put("tag", PROXY_TAG)
                     .put("outbounds", JSONArray().put(WG_TAG).put(DIRECT_TAG)),
-            ).put(JSONObject().put("type", "direct").put("tag", DIRECT_TAG))
-                .put(JSONObject().put("type", "dns").put("tag", DNS_TAG)))
+            ).put(JSONObject().put("type", "direct").put("tag", DIRECT_TAG)))
         } else {
             root.put("outbounds", JSONArray()
                 .put(outboundOf(profile))
-                .put(JSONObject().put("type", "direct").put("tag", DIRECT_TAG))
-                .put(JSONObject().put("type", "dns").put("tag", DNS_TAG)))
+                .put(JSONObject().put("type", "direct").put("tag", DIRECT_TAG)))
         }
 
         val rules = JSONArray()
@@ -73,6 +89,12 @@ object SingBoxConfigBuilder {
         }
         root.put("route", JSONObject()
             .put("auto_detect_interface", true)
+            // sing-box 1.14 refuses to start without a default domain resolver:
+            // every outbound that dials a hostname needs one, and without it the
+            // config is rejected (listener never binds -> connect always times
+            // out). remote-0 answers over plain DoT/UDP, so resolving the proxy
+            // server's own hostname never loops through the proxy.
+            .put("default_domain_resolver", resolverTag)
             .put("final", PROXY_TAG)
             .put("rules", rules))
         return root.toString(2)
@@ -81,31 +103,104 @@ object SingBoxConfigBuilder {
     /** Probe config: same shape, single profile, no ad rules. */
     fun buildProbeConfig(profile: XrayProfile): String = buildConfig(profile, listOf("1.1.1.1"), false)
 
-    private fun dns(dnsServers: List<String>): JSONObject {
-        val servers = JSONArray()
+    private fun dnsSection(dnsServers: List<String>): Pair<JSONObject, String> {
         val clean = dnsServers.map { it.trim() }.filter { it.isNotEmpty() }
+        val entries = ArrayList<JSONObject>()
         if (clean.isEmpty()) {
-            servers.put(JSONObject().put("tag", "remote").put("address", "tls://1.1.1.1"))
+            entries.add(dnsServerEntry(DNS_TAG, "tls://1.1.1.1"))
         } else {
+            // First server carries DNS_TAG so route.default_domain_resolver can
+            // point at it; the rest keep the remote-N tags used by `final`.
             clean.forEachIndexed { i, ep ->
-                servers.put(JSONObject().put("tag", "remote-$i").put("address", normalizeDns(ep)))
+                entries.add(dnsServerEntry(if (i == 0) DNS_TAG else "remote-$i", ep))
             }
         }
-        val finalTag = if (clean.isEmpty()) "remote" else "remote-0"
+        // sing-box cannot resolve the hostname of a DNS server unless some OTHER
+        // server addressed by IP is available to do it. A DoT/DoH preset is a
+        // domain (tls://one.one.one.one:853), so on its own the core refuses to
+        // start ("missing domain resolver for domain server address") and the
+        // SOCKS listener never binds -> every connect times out. Bootstrap an
+        // IP-literal server when the user's endpoints are all domain-based.
+        val ipTag = entries.firstOrNull { isIpLiteral(it.optString("server")) }
+            ?.optString("tag")
+        val resolverTag = ipTag ?: BOOTSTRAP_TAG.also {
+            entries.add(0, JSONObject()
+                .put("type", "udp")
+                .put("tag", BOOTSTRAP_TAG)
+                .put("server", BOOTSTRAP_SERVER)
+                .put("server_port", 53))
+        }
+        for (entry in entries) {
+            if (entry.optString("tag") != resolverTag &&
+                !isIpLiteral(entry.optString("server"))
+            ) {
+                entry.put("domain_resolver", resolverTag)
+            }
+        }
+        val servers = JSONArray()
+        for (entry in entries) servers.put(entry)
+        val finalTag = DNS_TAG
+        // New DNS server objects only: the legacy `servers[].address` string form
+        // (and the legacy `fakeip` block) were removed in sing-box 1.14.0, and a
+        // config containing them is rejected at decode time - the listener never
+        // binds, so the SOCKS readiness poll times out and every connect fails.
+        // The hev TUN bridge already owns fake-ip mapping (mapdns 198.18.0.0/15)
+        // for this engine, so no fake-ip server is needed here.
         return JSONObject()
             .put("servers", servers)
-            .put("final", finalTag)
-            .put("fakeip", JSONObject()
-                .put("enabled", true)
-                .put("inet4_range", "198.18.0.0/15")
-                .put("inet6_range", "fd00:fe80::/18"))
+            .put("final", finalTag) to resolverTag
     }
 
-    private fun normalizeDns(ep: String): String = when {
-        ep.startsWith("https://") || ep.startsWith("http://") ||
-            ep.startsWith("tls://") || ep.startsWith("tcp://") ||
-            ep.startsWith("udp://") || ep.startsWith("quic://") -> ep
-        else -> "tls://$ep"
+    /** One sing-box >=1.14 DNS server object, parsed from a URL-ish endpoint. */
+    internal fun dnsServerEntry(tag: String, endpoint: String): JSONObject {
+        val ep = endpoint.trim()
+        val withoutScheme = ep.substringAfter("://", ep)
+        val hostPort = withoutScheme.substringBefore('/')
+        val host = hostPort.substringBefore(':')
+        val port = hostPort.substringAfter(':', "").toIntOrNull()
+        val path = "/" + withoutScheme.substringAfter('/', "").trim('/').let {
+            if (it.isEmpty()) "dns-query" else it.trimStart('/')
+        }
+        return when {
+            ep.startsWith("https://") || ep.startsWith("http://") -> JSONObject()
+                .put("type", "https")
+                .put("tag", tag)
+                .put("server", host)
+                .put("server_port", port ?: 443)
+                .put("path", path)
+                .put("tls", JSONObject().put("enabled", true).put("server_name", tlsServerName(host)))
+            ep.startsWith("tls://") -> JSONObject()
+                .put("type", "tls")
+                .put("tag", tag)
+                .put("server", host)
+                .put("server_port", port ?: 853)
+            ep.startsWith("tcp://") -> JSONObject()
+                .put("type", "tcp")
+                .put("tag", tag)
+                .put("server", host)
+                .put("server_port", port ?: 53)
+            ep.startsWith("quic://") -> JSONObject()
+                .put("type", "quic")
+                .put("tag", tag)
+                .put("server", host)
+                .put("server_port", port ?: 853)
+            else -> JSONObject()
+                .put("type", "udp")
+                .put("tag", tag)
+                .put("server", ep)
+                .put("server_port", 53)
+        }
+    }
+
+    /**
+     * SNI for a DoH endpoint addressed by IP: the presets ship bare IPs
+     * (https://1.1.1.1/dns-query) and TLS to an IP needs a real server name.
+     */
+    private fun tlsServerName(host: String): String = when (host) {
+        "1.1.1.1", "1.0.0.1" -> "cloudflare-dns.com"
+        "8.8.8.8", "8.8.4.4" -> "dns.google"
+        "9.9.9.9", "149.112.112.112" -> "dns.quad9.net"
+        else -> host
     }
 
     fun outboundOf(profile: XrayProfile): JSONObject {
@@ -208,6 +303,14 @@ object SingBoxConfigBuilder {
         return cleaned + "=".repeat((4 - cleaned.length % 4) % 4)
     }
 
+    /**
+     * REALITY public key, the opposite normalization: sing-box 1.14 and Mihomo
+     * both decode it with raw URL-safe base64, so a padded or standard-alphabet
+     * key is rejected ("illegal base64 data") and the core never starts.
+     */
+    fun normalizeRealityKey(key: String): String =
+        key.trim().replace('+', '-').replace('/', '_').trimEnd('=')
+
     private fun parseMbps(raw: String): Int {
         val num = raw.trim().lowercase(Locale.US)
             .removeSuffix("mbps").removeSuffix("m").trim()
@@ -266,7 +369,7 @@ object SingBoxConfigBuilder {
         if (alpn.isNotEmpty()) tls.put("alpn", JSONArray(alpn))
         if (security == "reality") {
             val reality = JSONObject().put("enabled", true)
-            if (profile.publicKey.isNotBlank()) reality.put("public_key", normalizeBase64(profile.publicKey))
+            if (profile.publicKey.isNotBlank()) reality.put("public_key", normalizeRealityKey(profile.publicKey))
             if (profile.shortId.isNotBlank()) reality.put("short_id", profile.shortId)
             tls.put("reality", reality)
         }

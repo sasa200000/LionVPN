@@ -15,6 +15,8 @@ import java.util.Locale
 object MihomoConfigBuilder {
 
     const val MIXED_PORT = 20813
+    /** Fallback local address when the profile carries none (Mihomo requires `ip`). */
+    const val DEFAULT_WG_IPV4 = "172.16.0.2/32"
     const val PROXY_NAME = "LionVPN"
     const val NODE_NAME = "LionVPN-node"
 
@@ -93,7 +95,10 @@ object MihomoConfigBuilder {
             "ss", "shadowsocks" -> "ss"
             "socks" -> "socks5"
             "vless", "vmess", "trojan", "http" -> profile.protocol.lowercase(Locale.US)
-            "wireguard" -> throw IllegalArgumentException("Mihomo wireguard needs a .conf; use another method")
+            // Mihomo has a first-class wireguard proxy (verified with
+            // `mihomo -t` on 1.19.36), so WG profiles no longer need a .conf
+            // and no longer fail the connect with an exception.
+            "wireguard" -> "wireguard"
             else -> throw IllegalArgumentException("Mihomo does not support protocol: ${profile.protocol}")
         }
         val o = JSONObject()
@@ -112,6 +117,26 @@ object MihomoConfigBuilder {
                 o.put("cipher", profile.method.ifBlank { "auto" })
             }
             "trojan" -> o.put("password", profile.password)
+            "wireguard" -> {
+                val local = profile.localAddress.split(",")
+                    .map { it.trim() }.filter { it.isNotEmpty() }
+                val ipv4 = local.firstOrNull { !it.contains(":") }
+                val ipv6 = local.firstOrNull { it.contains(":") }
+                // `ip` is mandatory: without it Mihomo aborts with
+                // "missing local address" and the profile can never connect.
+                o.put("ip", ipv4 ?: DEFAULT_WG_IPV4)
+                if (ipv6 != null) o.put("ipv6", ipv6)
+                o.put("private-key", normalizeWgKey(profile.secretKey))
+                o.put("public-key", normalizeWgKey(profile.publicKey))
+                o.put("allowed-ips", JSONArray().put("0.0.0.0/0").put("::/0"))
+                if (profile.mtu > 0) o.put("mtu", profile.mtu)
+                if (profile.preSharedKey.isNotBlank()) {
+                    o.put("pre-shared-key", normalizeWgKey(profile.preSharedKey))
+                }
+                val reserved = profile.reserved.split(",").mapNotNull { it.trim().toIntOrNull() }
+                if (reserved.size == 3) o.put("reserved", JSONArray(reserved))
+                o.put("udp", true)
+            }
             "ss" -> {
                 o.put("cipher", profile.method.ifBlank { "2022-blake3-aes-128-gcm" })
                 o.put("password", profile.password)
@@ -141,7 +166,7 @@ object MihomoConfigBuilder {
             }
         }
         val network = when (type) {
-            "hysteria2", "socks5", "http" -> ""
+            "hysteria2", "socks5", "http", "wireguard" -> ""
             else -> when (profile.network.lowercase(Locale.US)) {
                 "tcp", "raw", "" -> ""
                 "h2" -> "h2"
@@ -171,7 +196,8 @@ object MihomoConfigBuilder {
         }
         val security = profile.security.trim().lowercase(Locale.US)
         val tls = type in setOf("trojan", "hysteria2") || security == "tls" || security == "reality"
-        if (tls) {
+        // wireguard carries its own crypto; never wrap it in TLS.
+        if (tls && type != "wireguard") {
             o.put("tls", true)
             val sni = profile.sn.ifBlank { profile.host }.ifBlank { null }
             if (sni != null) o.put("servername", sni)
@@ -182,14 +208,27 @@ object MihomoConfigBuilder {
             if (profile.fingerprint.isNotBlank()) o.put("client-fingerprint", profile.fingerprint)
             if (security == "reality" && profile.publicKey.isNotBlank()) {
                 o.put("reality-opts", JSONObject()
-                    .put("public-key", normalizeKey(profile.publicKey))
+                    .put("public-key", normalizeRealityKey(profile.publicKey))
                     .put("short-id", profile.shortId))
             }
         }
         return o.toString()
     }
 
-    private fun normalizeKey(key: String): String {
+    /**
+     * REALITY public key: Mihomo decodes it with raw URL-safe base64, so a
+     * padded or standard-alphabet key is rejected ("invalid REALITY public
+     * key") and the proxy never initializes.
+     */
+    private fun normalizeRealityKey(key: String): String =
+        key.trim().replace('+', '-').replace('/', '_').trimEnd('=')
+
+    /**
+     * WireGuard keys are the opposite: Mihomo decodes them with STANDARD
+     * base64 INCLUDING padding ("decode private key: illegal base64 data" for
+     * an unpadded key), and URL-safe characters are rejected too.
+     */
+    private fun normalizeWgKey(key: String): String {
         val cleaned = key.trim().replace('-', '+').replace('_', '/')
         return cleaned + "=".repeat((4 - cleaned.length % 4) % 4)
     }

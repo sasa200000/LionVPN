@@ -21,7 +21,7 @@ import java.util.concurrent.TimeUnit
  * its OWN selected tag, user links and profile cache so a choice in one never
  * changes the other.
  */
-class NativeCoreStore(private val engineId: String, private val engineLabel: String) {
+open class NativeCoreStore(private val engineId: String, private val engineLabel: String) {
 
     private val sources = listOf(
         "DicodeNV" to "https://raw.githubusercontent.com/mcodersir/DicodeConfigChecker/main/sub.txt",

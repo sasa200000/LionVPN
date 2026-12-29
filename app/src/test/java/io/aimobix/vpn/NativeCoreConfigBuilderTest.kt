@@ -77,7 +77,11 @@ class NativeCoreConfigBuilderTest {
         val reality = tls.getJSONObject("reality")
         assertTrue(reality.getBoolean("enabled"))
         assertEquals("abcd1234", reality.getString("short_id"))
-        assertFalse(reality.getString("public_key").contains('-'))
+        // sing-box 1.14 decodes the key with raw URL-safe base64: no '=' padding
+        // and no '/' - either one makes the core refuse to start.
+        val key = reality.getString("public_key")
+        assertFalse("padded reality key rejected by sing-box", key.contains('='))
+        assertFalse("standard-alphabet reality key rejected by sing-box", key.contains('/'))
     }
 
     @Test
@@ -151,11 +155,82 @@ class NativeCoreConfigBuilderTest {
     }
 
     @Test
-    fun singBoxDnsUsesFakeIpAndTlsByDefault() {
+    fun singBoxDnsUsesNewServerObjectsAndNoLegacyFakeIp() {
         val json = JSONObject(SingBoxConfigBuilder.buildConfig(profile(), listOf("1.1.1.1")))
         val dns = json.getJSONObject("dns")
-        assertTrue(dns.getJSONObject("fakeip").getBoolean("enabled"))
-        assertEquals("tls://1.1.1.1", dns.getJSONArray("servers").getJSONObject(0).getString("address"))
+        // Legacy `dns.fakeip` and `servers[].address` were removed in 1.14.0;
+        // a config carrying them is rejected before the listener binds.
+        assertFalse("legacy fakeip block rejected by sing-box 1.14", dns.has("fakeip"))
+        val server = dns.getJSONArray("servers").getJSONObject(0)
+        assertEquals("udp", server.getString("type"))
+        assertEquals("1.1.1.1", server.getString("server"))
+        // The first server must be the default domain resolver target.
+        assertEquals(SingBoxConfigBuilder.DNS_TAG, server.getString("tag"))
+        assertEquals(SingBoxConfigBuilder.DNS_TAG, json.getJSONObject("route").getString("default_domain_resolver"))
+    }
+
+    @Test
+    fun singBoxDnsMapsDoTAndDoHToNewServerTypes() {
+        val dot = SingBoxConfigBuilder.dnsServerEntry("t", "tls://one.one.one.one")
+        assertEquals("tls", dot.getString("type"))
+        assertEquals("one.one.one.one", dot.getString("server"))
+        assertEquals(853, dot.getInt("server_port"))
+        val doh = SingBoxConfigBuilder.dnsServerEntry("h", "https://1.1.1.1/dns-query")
+        assertEquals("https", doh.getString("type"))
+        assertEquals("1.1.1.1", doh.getString("server"))
+        assertEquals("/dns-query", doh.getString("path"))
+        assertEquals("cloudflare-dns.com", doh.getJSONObject("tls").getString("server_name"))
+    }
+
+    @Test
+    fun singBoxConfigHasNoRemovedDnsOutbound() {
+        val json = JSONObject(SingBoxConfigBuilder.buildConfig(profile(), listOf("1.1.1.1")))
+        val outbounds = json.getJSONArray("outbounds")
+        for (i in 0 until outbounds.length()) {
+            val type = outbounds.getJSONObject(i).getString("type")
+            assertFalse("dns outbound was removed in sing-box 1.13", type == "dns")
+        }
+    }
+
+    @Test
+    fun singBoxDomainDnsEndpointGetsAnIpBootstrapResolver() {
+        // A DoT/DoH preset is a DOMAIN (tcp://one.one.one.one:853). sing-box
+        // cannot resolve a DNS server's own hostname without some other server
+        // addressed by IP, so without a bootstrap the core refuses to start
+        // ("missing domain resolver for domain server address") and every
+        // connect times out waiting for the SOCKS listener.
+        val json = JSONObject(
+            SingBoxConfigBuilder.buildConfig(profile(), listOf("tcp://one.one.one.one:853")),
+        )
+        val servers = json.getJSONObject("dns").getJSONArray("servers")
+        val tags = (0 until servers.length()).map { servers.getJSONObject(it).getString("tag") }
+        val bootstrap = servers.getJSONObject(0)
+        assertEquals(SingBoxConfigBuilder.BOOTSTRAP_TAG, bootstrap.getString("tag"))
+        assertEquals(SingBoxConfigBuilder.BOOTSTRAP_SERVER, bootstrap.getString("server"))
+        // The domain server must point its resolver at the IP bootstrap.
+        val dot = (0 until servers.length())
+            .map { servers.getJSONObject(it) }
+            .first { it.optString("server") == "one.one.one.one" }
+        assertEquals(SingBoxConfigBuilder.BOOTSTRAP_TAG, dot.getString("domain_resolver"))
+        // route.default_domain_resolver must be an IP-literal server too.
+        val resolver = json.getJSONObject("route").getString("default_domain_resolver")
+        assertTrue("resolver must be a known server tag", resolver in tags)
+        assertEquals(SingBoxConfigBuilder.BOOTSTRAP_TAG, resolver)
+    }
+
+    @Test
+    fun singBoxPlainIpDnsEndpointNeedsNoBootstrap() {
+        val json = JSONObject(SingBoxConfigBuilder.buildConfig(profile(), listOf("1.1.1.1")))
+        val servers = json.getJSONObject("dns").getJSONArray("servers")
+        for (i in 0 until servers.length()) {
+            assertFalse(
+                "IP-literal endpoints must not gain a bootstrap",
+                servers.getJSONObject(i).has("domain_resolver"),
+            )
+        }
+        val tags = (0 until servers.length()).map { servers.getJSONObject(it).getString("tag") }
+        assertFalse(SingBoxConfigBuilder.BOOTSTRAP_TAG in tags)
+        assertEquals(SingBoxConfigBuilder.DNS_TAG, json.getJSONObject("route").getString("default_domain_resolver"))
     }
 
     @Test
@@ -202,7 +277,11 @@ class NativeCoreConfigBuilderTest {
         assertEquals("chrome", proxy.getString("client-fingerprint"))
         val reality = proxy.getJSONObject("reality-opts")
         assertEquals("abcd1234", reality.getString("short-id"))
-        assertFalse(reality.getString("public-key").contains('-'))
+        // Mihomo decodes the key with raw URL-safe base64: no '=' padding and
+        // no '/' - either one yields "invalid REALITY public key".
+        val key = reality.getString("public-key")
+        assertFalse("padded reality key rejected by Mihomo", key.contains('='))
+        assertFalse("standard-alphabet reality key rejected by Mihomo", key.contains('/'))
     }
 
     @Test
@@ -221,14 +300,36 @@ class NativeCoreConfigBuilderTest {
     }
 
     @Test
-    fun mihomoRejectsWireguardWithAClearMessage() {
-        var message = ""
-        try {
-            MihomoConfigBuilder.proxyBlock(profile(protocol = "wireguard", security = ""))
-        } catch (e: IllegalArgumentException) {
-            message = e.message.orEmpty()
-        }
-        assertTrue(message.contains("wireguard", ignoreCase = true))
+    fun mihomoEmitsANativeWireguardProxy() {
+        // Mihomo 1.19 has a first-class wireguard proxy, so a WG profile must
+        // produce a usable block instead of throwing ("needs a .conf").
+        val wg = profile(protocol = "wireguard", security = "").copy(
+            secretKey = "cHJpdmtleXByaXZrZXlwcml2a2V5cHJpdmtleQ==",
+            publicKey = "cHVibGlja2V5cHVibGlja2V5cHVibGlja2V5cHVibGlj",
+            localAddress = "10.0.0.2/32",
+            mtu = 1280,
+        )
+        val proxy = MihomoConfigValidator.proxyOf(MihomoConfigBuilder.buildConfig(wg, listOf("1.1.1.1")))
+        assertEquals("wireguard", proxy.getString("type"))
+        // `ip` is mandatory: without it Mihomo aborts with "missing local address".
+        assertEquals("10.0.0.2/32", proxy.getString("ip"))
+        assertEquals(1280, proxy.getInt("mtu"))
+        assertTrue(proxy.getBoolean("udp"))
+        assertEquals(profile(protocol = "wireguard", security = "").server, proxy.getString("server"))
+        // WG keys are standard base64 WITH padding (raw keys are rejected).
+        assertTrue(proxy.getString("private-key").endsWith("="))
+        assertFalse("wireguard must not be wrapped in TLS", proxy.has("tls"))
+    }
+
+    @Test
+    fun mihomoWireguardGetsALocalAddressWhenTheProfileHasNone() {
+        val wg = profile(protocol = "wireguard", security = "").copy(
+            secretKey = "cHJpdmtleXByaXZrZXlwcml2a2V5cHJpdmtleQ==",
+            publicKey = "cHVibGlja2V5cHVibGlja2V5cHVibGlja2V5cHVibGlj",
+            localAddress = "",
+        )
+        val proxy = MihomoConfigValidator.proxyOf(MihomoConfigBuilder.buildConfig(wg, listOf("1.1.1.1")))
+        assertEquals(MihomoConfigBuilder.DEFAULT_WG_IPV4, proxy.getString("ip"))
     }
 
     @Test
