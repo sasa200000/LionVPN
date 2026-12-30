@@ -29,10 +29,9 @@ import java.util.concurrent.ConcurrentHashMap
 /**
  * Shared conductor for the native-binary config engines (sing-box, Mihomo).
  *
- * Mirrors [io.aimobix.vpn.engine.xray.XrayEngine]: the engine lives in the
- * MAIN process and only conducts — subscription store, config file building,
- * latency probing and VpnStateBus publishing. The ELF, TUN fd and hev bridge
- * all live in the isolated `:singbox` / `:mihomo` service.
+ * The engine lives in the MAIN process and only conducts — subscription store,
+ * config file building, latency probing and VpnStateBus publishing. The ELF,
+ * TUN fd and hev bridge all live in the isolated `:singbox` / `:mihomo` service.
  */
 abstract class NativeCoreEngine(
     protected val coreId: String,

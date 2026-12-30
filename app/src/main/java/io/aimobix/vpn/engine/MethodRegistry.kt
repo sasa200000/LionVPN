@@ -3,12 +3,8 @@ package io.aimobix.vpn.engine
 import io.aimobix.vpn.model.VpnMethodDescriptor
 import io.aimobix.vpn.engine.core.VpnMethodEngine
 import io.aimobix.vpn.engine.lantern.LanternEngine
-import io.aimobix.vpn.engine.outline.OutlineEngine
 import io.aimobix.vpn.engine.proton.ProtonEngine
-import io.aimobix.vpn.engine.aether.AetherEngine
 import io.aimobix.vpn.engine.windscribe.WindscribeEngine
-import io.aimobix.vpn.engine.psiphon.PsiphonEngine
-import io.aimobix.vpn.engine.xray.XrayEngine
 import io.aimobix.vpn.engine.singbox.SingBoxEngine
 import io.aimobix.vpn.engine.mihomo.MihomoEngine
 
@@ -24,10 +20,6 @@ object MethodRegistry {
         // Mozilla: bundled core.aar + hev-socks5-tunnel (preview stub reports unavailable).
         io.aimobix.vpn.mozilla.MozillaEngine(),
         io.aimobix.vpn.engine.tor.TorEngine(),
-        XrayEngine(),
-        OutlineEngine(),
-        PsiphonEngine(),
-        AetherEngine(),
         WindscribeEngine(),
         SingBoxEngine(),
         MihomoEngine(),

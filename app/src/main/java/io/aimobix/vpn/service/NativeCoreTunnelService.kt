@@ -38,7 +38,7 @@ import java.util.concurrent.atomic.AtomicReference
 /**
  * Shared isolated-process host for the native-binary config cores.
  *
- * Mirrors [AetherTunnelService]: the ELF lives in its own `android:process`
+ * The ELF lives in its own `android:process`
  * next to the TUN, started via `ProcessBuilder`, readiness is the loopback
  * SOCKS listener (not log parsing), and the TUN is only established AFTER the
  * core answers a SOCKS greeting — so a broken core never blackholes the
