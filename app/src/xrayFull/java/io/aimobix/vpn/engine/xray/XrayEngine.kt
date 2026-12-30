@@ -322,11 +322,18 @@ class XrayEngine : VpnMethodEngine {
         return XrayStore.selectedTag(ctx)
     }
 
+    private var probeFingerprint: String? = null
+
     private fun launchProbeAll(context: Context) {
+        val profiles = cachedProfiles
+        if (profiles.isEmpty()) return
+        // Same guard as OutlineEngine: identical re-refresh keeps the running
+        // probe batch alive instead of restarting it into never-finishing.
+        val fingerprint = profiles.joinToString("\u0001") { "${it.tag}|${it.server}:${it.serverPort}" }
+        if (probeJob?.isActive == true && fingerprint == probeFingerprint) return
         probeJob?.cancel()
+        probeFingerprint = fingerprint
         probeJob = scope.launch {
-            val profiles = cachedProfiles
-            if (profiles.isEmpty()) return@launch
             val semaphore = Semaphore(4)
             val jobs = profiles.take(MAX_PROBE).map { profile ->
                 launch {
@@ -395,6 +402,8 @@ class XrayEngine : VpnMethodEngine {
     companion object {
         const val ID = "xray"
         private const val MAX_PROBE = 120
-        private const val PROBE_TIMEOUT_MS = 12_000L
+        // Must outlast the core's own 12s measurement budget plus dispatch
+        // overhead, or slow-but-live servers always time out as "not tested".
+        private const val PROBE_TIMEOUT_MS = 16_000L
     }
 }

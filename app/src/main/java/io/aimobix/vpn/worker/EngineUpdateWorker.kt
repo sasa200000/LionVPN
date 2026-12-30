@@ -1,6 +1,7 @@
 package io.aimobix.vpn.worker
 
 import android.content.Context
+import android.util.Log
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -33,21 +34,31 @@ class EngineUpdateWorker(
         private const val UNIQUE_WORK_NAME = "aimobix_daily_lantern_sync"
 
         fun schedule(context: Context) {
-            val constraints = Constraints.Builder()
-                .setRequiredNetworkType(NetworkType.CONNECTED)
-                .build()
-            val request = PeriodicWorkRequestBuilder<EngineUpdateWorker>(24, TimeUnit.HOURS)
-                .setConstraints(constraints)
-                .build()
-            WorkManager.getInstance(context).enqueueUniquePeriodicWork(
-                UNIQUE_WORK_NAME,
-                ExistingPeriodicWorkPolicy.KEEP,
-                request,
-            )
+            // A WorkManager failure must never take the caller's process down:
+            // the cost is one skipped periodic sync, not a dead app/engine.
+            runCatching {
+                val constraints = Constraints.Builder()
+                    .setRequiredNetworkType(NetworkType.CONNECTED)
+                    .build()
+                val request = PeriodicWorkRequestBuilder<EngineUpdateWorker>(24, TimeUnit.HOURS)
+                    .setConstraints(constraints)
+                    .build()
+                WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+                    UNIQUE_WORK_NAME,
+                    ExistingPeriodicWorkPolicy.KEEP,
+                    request,
+                )
+            }.onFailure {
+                Log.w("EngineUpdateWorker", "schedule skipped: $it")
+            }
         }
 
         fun cancel(context: Context) {
-            WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_WORK_NAME)
+            runCatching {
+                WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_WORK_NAME)
+            }.onFailure {
+                Log.w("EngineUpdateWorker", "cancel skipped: $it")
+            }
         }
     }
 }

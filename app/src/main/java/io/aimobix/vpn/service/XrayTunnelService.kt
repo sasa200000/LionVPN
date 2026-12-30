@@ -97,7 +97,16 @@ class XrayTunnelService : VpnService() {
             ACTION_PROBE -> {
                 val configFile = intent?.getStringExtra(EXTRA_CONFIG_FILE).orEmpty()
                 val tag = intent?.getStringExtra(EXTRA_TAG).orEmpty()
-                serviceScope.launch { probeOne(configFile, tag) }
+                // If we were started with startForegroundService (background
+                // refresh), the 5s foreground obligation applies to probes too.
+                if (!runningNow) runCatching { promoteForeground("Probing…") }
+                val sid = startId
+                serviceScope.launch {
+                    probeOne(configFile, tag)
+                    // Idle-stop: only when this was the latest start and no
+                    // tunnel is up (newer probes re-deliver with a newer id).
+                    if (!runningNow) runCatching { stopSelf(sid) }
+                }
             }
             ACTION_STOP -> {
                 cancelAttempt = true
@@ -200,17 +209,17 @@ class XrayTunnelService : VpnService() {
     }
 
     private suspend fun probeOne(configFile: String, tag: String) {
-        mutex.lock()
-        try {
-            val configText = runCatching { File(configFile).readText(Charsets.UTF_8) }.getOrNull()
-                ?: return broadcastProbe(tag, -1)
-            val startedAt = SystemClock.elapsedRealtime()
-            val delayMs = measureDelay(configText)
-            val result = if (delayMs != null && delayMs >= 0) (SystemClock.elapsedRealtime() - startedAt).coerceAtLeast(1) else -1L
-            broadcastProbe(tag, result)
-        } finally {
-            mutex.unlock()
-        }
+        // Deliberately NOT under the tunnel mutex: measurements run in the
+        // core's own shared instance (libv2ray_delay), and holding the tunnel
+        // lock serialized every probe behind the slowest one — the engine's
+        // timeout then expired while a probe waited in line, so every ping
+        // came back "not tested".
+        val configText = runCatching { File(configFile).readText(Charsets.UTF_8) }.getOrNull()
+            ?: return broadcastProbe(tag, -1)
+        val startedAt = SystemClock.elapsedRealtime()
+        val delayMs = measureDelay(configText)
+        val result = if (delayMs != null && delayMs >= 0) (SystemClock.elapsedRealtime() - startedAt).coerceAtLeast(1) else -1L
+        broadcastProbe(tag, result)
     }
 
     private fun broadcastProbe(tag: String, delayMs: Long) {
@@ -256,9 +265,11 @@ class XrayTunnelService : VpnService() {
     }
 
     private fun newController(): Any {
-        // xr.Libv2ray.newCoreController(CoreCallbackHandler) — shaded.
-        val libClass = Class.forName("xr.Libv2ray")
-        val callbackClass = Class.forName("xr.CoreCallbackHandler")
+        // libv2ray.Libv2ray.newCoreController(CoreCallbackHandler). The shade step
+        // only swaps the gomobile runtime go/** -> xr/** (same-length rename); the
+        // core classes keep their upstream package `libv2ray`.
+        val libClass = Class.forName("libv2ray.Libv2ray")
+        val callbackClass = Class.forName("libv2ray.CoreCallbackHandler")
         val callback = java.lang.reflect.Proxy.newProxyInstance(
             libClass.classLoader, arrayOf(callbackClass)
         ) { _, method, args ->
@@ -279,7 +290,12 @@ class XrayTunnelService : VpnService() {
         seqClass.methods.firstOrNull { it.name == "setContext" && it.parameterCount == 1 }
             ?.invoke(null, applicationContext)
         val assetDir = applicationContext.filesDir.absolutePath
-        initCoreEnv?.invoke(null, assetDir, "lionvpn-xray")
+        // No XUDP basekey: the core then generates its own random 32-byte key
+        // (xray.xudp.basekey is validated — anything that base64-decodes to
+        // something other than 32 bytes aborts core init). The ID derived from
+        // it is an opaque 8-byte wire field ("no need to check whether it's
+        // empty" per the core), so a per-process random key is fine.
+        initCoreEnv?.invoke(null, assetDir, "")
         return try {
             factory.invoke(null, callback)
         } catch (e: java.lang.reflect.InvocationTargetException) {
@@ -288,7 +304,7 @@ class XrayTunnelService : VpnService() {
     }
 
     private fun measureDelay(configText: String): Long? {
-        val libClass = runCatching { Class.forName("xr.Libv2ray") }.getOrNull() ?: return null
+        val libClass = runCatching { Class.forName("libv2ray.Libv2ray") }.getOrNull() ?: return null
         val method = libClass.methods.firstOrNull {
             it.name == "measureOutboundDelay" && it.parameterCount == 2
         } ?: return null
@@ -301,27 +317,26 @@ class XrayTunnelService : VpnService() {
     }
 
     private suspend fun verifyDataPath(): Boolean = withContext(Dispatchers.IO) {
-        val deadline = SystemClock.elapsedRealtime() + 20_000
+        // Verify THROUGH the running core: OkHttp in this process bypasses our
+        // own VPN (addDisallowedApplication), so an HTTP check here only ever
+        // proved the DIRECT connection — a dead tunnel still "verified".
+        // MeasureDelay fetches the URL through the core's outbounds.
+        val core = controller ?: return@withContext false
+        val measure = core.javaClass.methods.firstOrNull {
+            it.name == "measureDelay" && it.parameterCount == 1
+        } ?: return@withContext false
         val urls = listOf(
-            "https://www.google.com/generate_204",
-            "https://www.gstatic.com/generate_204",
             "https://cp.cloudflare.com/generate_204",
+            "https://www.gstatic.com/generate_204",
         )
-        var attempt = 0
-        while (SystemClock.elapsedRealtime() < deadline && !cancelAttempt) {
-            attempt++
-            for (url in urls) {
-                val ok = runCatching {
-                    val request = Request.Builder().url(url)
-                        .header("Cache-Control", "no-cache")
-                        .header("Connection", "close")
-                        .head().build()
-                    probeClient.newCall(request).execute().use { it.isSuccessful }
-                }.getOrDefault(false)
-                if (ok) return@withContext true
+        for (url in urls) {
+            if (cancelAttempt) return@withContext false
+            val delay = try {
+                measure.invoke(core, url)
+            } catch (t: Throwable) {
+                null
             }
-            if (attempt >= 4) break
-            delay(500)
+            if (delay is Number && delay.toLong() >= 0) return@withContext true
         }
         false
     }
@@ -464,14 +479,17 @@ class XrayTunnelService : VpnService() {
                 putExtra(EXTRA_CONFIG_FILE, configFile)
                 putExtra(EXTRA_TAG, tag)
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                // startService is enough in a running app process; foreground
-                // only if needed for background probe after warmUp.
-                runCatching { context.startForegroundService(intent) }
-                    .onFailure { context.startService(intent) }
-            } else {
-                context.startService(intent)
-            }
+            // Plain startService first: while the configs sheet is open the app
+            // is visible and this is allowed, and a probe-started service has
+            // no foreground obligation. startForegroundService obligates the
+            // service to go foreground within 5s — a probe alone never did,
+            // which killed the process with ForegroundServiceDidNotStartInTime.
+            runCatching { context.startService(intent) }
+                .onFailure {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        runCatching { context.startForegroundService(intent) }
+                    }
+                }
         }
 
         fun stop(context: Context) {

@@ -12,18 +12,29 @@ import org.json.JSONObject
  * wireguard peers, socks/http users. Mux is intentionally off (v2rayNG
  * default off; several protocols forbid it).
  *
- * The config carries a loopback SOCKS inbound only in [probeOnly] mode
- * (latency measurement); the live tunnel config has no inbound because the
- * TUN fd is handed to the core directly (startLoop(config, tunFd)).
+ * The probe config carries a loopback SOCKS inbound (latency measurement);
+ * the live tunnel config carries a TUN inbound — the core only opens the fd
+ * handed by startLoop(config, tunFd) while starting that inbound.
  */
 object XrayConfigBuilder {
 
     const val TUNNEL_TAG = "proxy"
     const val PROBE_SOCKS_PORT = 10819
 
+    /** Matches the VPN interface MTU used by every engine in this app. */
+    private const val TUN_MTU = 1400
+
     fun buildTunnelConfig(profile: XrayProfile, dnsServers: List<String>, blockAds: Boolean, adBlockDomainCount: Int): String {
         val root = baseRoot(dnsServers, blockAds)
-        root.put("inbounds", JSONArray())
+        // The core reads xray.tun.fd ONLY while starting a declared TUN
+        // inbound (proxy/tun.NewTun reads the env). An empty inbounds array
+        // left the descriptor unopened: the tunnel started, "verified", and
+        // carried nothing — "connects but pages never open".
+        val tunInbound = JSONObject()
+            .put("tag", "tun-in")
+            .put("protocol", "tun")
+            .put("settings", JSONObject().put("mtu", TUN_MTU))
+        root.put("inbounds", JSONArray().put(tunInbound))
         val outbounds = JSONArray().put(outboundOf(profile))
         // dns-out + block are referenced by the routing rules.
         outbounds.put(JSONObject().put("tag", "dns-out").put("protocol", "dns"))
@@ -101,59 +112,56 @@ object XrayConfigBuilder {
             else -> profile.protocol
         })
         when (profile.protocol) {
+            // The bundled core dropped the nested vnext/servers arrays for every
+            // protocol ("removed and migrated to flat settings") — flat form or
+            // the config dies at parse (seen live: VLESS vnext rejection).
             "vmess" -> out.put("settings", JSONObject()
-                .put("vnext", JSONArray().put(JSONObject()
-                    .put("address", profile.server)
-                    .put("port", profile.serverPort)
-                    .put("users", JSONArray().put(JSONObject()
-                        .put("id", profile.password)
-                        .put("security", profile.method.ifBlank { "auto" })
-                        .put("alterId", 0)
-                    )))))
+                .put("address", profile.server)
+                .put("port", profile.serverPort)
+                .put("id", profile.password)
+                .put("security", profile.method.ifBlank { "auto" })
+            )
+            // encryption is mandatory in the flat form (empty -> core error).
             "vless" -> out.put("settings", JSONObject()
-                .put("vnext", JSONArray().put(JSONObject()
-                    .put("address", profile.server)
-                    .put("port", profile.serverPort)
-                    .put("users", JSONArray().put(JSONObject()
-                        .put("id", profile.password)
-                        .put("encryption", profile.method.ifBlank { "none" })
-                        .put("flow", profile.flow.ifBlank { JSONObject.NULL })
-                    )))))
+                .put("address", profile.server)
+                .put("port", profile.serverPort)
+                .put("id", profile.password)
+                .put("encryption", profile.method.ifBlank { "none" })
+                .put("flow", profile.flow.ifBlank { JSONObject.NULL })
+            )
             "trojan" -> out.put("settings", JSONObject()
-                .put("servers", JSONArray().put(JSONObject()
-                    .put("address", profile.server)
-                    .put("port", profile.serverPort)
-                    .put("password", profile.password)
-                    .put("flow", profile.flow.ifBlank { JSONObject.NULL })
-                )))
+                .put("address", profile.server)
+                .put("port", profile.serverPort)
+                .put("password", profile.password)
+            )
+            // The bundled core dropped the legacy `settings.servers` array for
+            // shadowsocks ("removed and migrated to flat settings") — emit the
+            // flat form or every ss:// connect/probe dies at config parse.
             "shadowsocks" -> out.put("settings", JSONObject()
-                .put("servers", JSONArray().put(JSONObject()
-                    .put("address", profile.server)
-                    .put("port", profile.serverPort)
-                    .put("method", profile.method.ifBlank { "2022-blake3-aes-128-gcm" })
-                    .put("password", profile.password)
-                )))
+                .put("address", profile.server)
+                .put("port", profile.serverPort)
+                .put("method", profile.method.ifBlank { "2022-blake3-aes-128-gcm" })
+                .put("password", profile.password)
+            )
             "socks" -> {
-                val server = JSONObject()
+                val settings = JSONObject()
                     .put("address", profile.server)
                     .put("port", profile.serverPort)
                 if (profile.username.isNotBlank()) {
-                    server.put("users", JSONArray().put(JSONObject()
-                        .put("user", profile.username)
-                        .put("pass", profile.password)
-                    ))
+                    settings.put("user", profile.username)
+                    settings.put("pass", profile.password)
                 }
-                out.put("settings", JSONObject().put("servers", JSONArray().put(server)))
+                out.put("settings", settings)
             }
             "http" -> {
-                val server = JSONObject()
+                val settings = JSONObject()
                     .put("address", profile.server)
                     .put("port", profile.serverPort)
                 if (profile.username.isNotBlank()) {
-                    server.put("user", profile.username)
-                    server.put("pass", profile.password)
+                    settings.put("user", profile.username)
+                    settings.put("pass", profile.password)
                 }
-                out.put("settings", JSONObject().put("servers", JSONArray().put(server)))
+                out.put("settings", settings)
             }
             "hysteria2" -> out.put("settings", JSONObject()
                 .put("address", profile.server)

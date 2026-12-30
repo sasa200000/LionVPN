@@ -16,6 +16,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import ca.psiphon.PsiphonTunnel
 import io.aimobix.vpn.MainActivity
+import io.aimobix.vpn.model.LogCategory
 import io.aimobix.vpn.R
 import io.aimobix.vpn.mozilla.Tun2Socks
 import kotlinx.coroutines.CancellationException
@@ -27,6 +28,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.Socket
 import org.json.JSONObject
 
 /**
@@ -49,6 +53,8 @@ class PsiphonTunnelService : VpnService(), PsiphonTunnel.HostService {
     @Volatile private var tunnel: PsiphonTunnel? = null
     @Volatile private var tunFd: ParcelFileDescriptor? = null
     @Volatile private var socksPort: Int = 0
+    /** True only once the Psiphon core itself reports the remote tunnel up. */
+    @Volatile private var tunnelConnected = false
     @Volatile private var cancelAttempt = false
     @Volatile private var connectedOnce = false
     @Volatile private var exitIp: String = ""
@@ -125,6 +131,8 @@ class PsiphonTunnelService : VpnService(), PsiphonTunnel.HostService {
             emitState(STATE_CONNECTING, "", "Psiphon connecting…", "")
 
             configJsonText = configJson
+            tunnelConnected = false
+            AppLog.info(LogCategory.NET, "Psiphon starting core (region=$region)")
             val newTunnel = PsiphonTunnel.newPsiphonTunnel(this)
             newTunnel.setVpnMode(false) // SOCKS mode; we bridge TUN->SOCKS ourselves via hev
             tunnel = newTunnel
@@ -136,9 +144,16 @@ class PsiphonTunnelService : VpnService(), PsiphonTunnel.HostService {
             // is only useful once Psiphon is listening. Budget matches the
             // core's own EstablishTunnelTimeoutSeconds (120s) with headroom.
             val deadline = SystemClock.elapsedRealtime() + 150_000
+            var socksWaitStart = SystemClock.elapsedRealtime()
+            var socksWaitLogged = 0L
             while (SystemClock.elapsedRealtime() < deadline && !cancelAttempt) {
                 if (socksPort in 1..65535) break
                 if (tunnel !== newTunnel) break
+                val waited = SystemClock.elapsedRealtime() - socksWaitStart
+                if (waited - socksWaitLogged >= 15_000) {
+                    socksWaitLogged = waited
+                    AppLog.info(LogCategory.NET, "Psiphon waiting for local SOCKS (${waited / 1000}s/150s)")
+                }
                 delay(250)
             }
             check(!cancelAttempt) { "Psiphon connect cancelled" }
@@ -175,6 +190,32 @@ class PsiphonTunnelService : VpnService(), PsiphonTunnel.HostService {
             check(started) { "Psiphon TUN bridge (hev) did not start" }
             delay(300)
             check(Tun2Socks.running) { "Psiphon TUN bridge stopped during startup" }
+            // The SOCKS listener comes up before the remote tunnel does, and
+            // declaring CONNECTED on the listener alone showed a healthy UI over
+            // a tunnel that carried no traffic ("connects but the network never
+            // opens"). Gate on an actual data-path probe through the local
+            // SOCKS: a completed CONNECT reply means traffic really flows.
+            AppLog.info(LogCategory.NET, "Psiphon TUN up; waiting for traffic to actually flow…")
+            val pathStart = SystemClock.elapsedRealtime()
+            val tunnelDeadline = pathStart + 60_000
+            var dataPathUp = false
+            var pathLogged = 0L
+            while (SystemClock.elapsedRealtime() < tunnelDeadline && !cancelAttempt) {
+                if (socks5DataPathUp(socksPort)) {
+                    dataPathUp = true
+                    break
+                }
+                if (tunnel !== newTunnel) return // superseded by a newer attempt
+                val waited = SystemClock.elapsedRealtime() - pathStart
+                if (waited - pathLogged >= 10_000) {
+                    pathLogged = waited
+                    AppLog.info(LogCategory.NET, "Psiphon data path not up yet (${waited / 1000}s/60s)")
+                }
+                delay(1_500)
+            }
+            if (dataPathUp) AppLog.info(LogCategory.NET, "Psiphon data path verified — traffic flows")
+            check(!cancelAttempt) { "Psiphon connect cancelled" }
+            check(dataPathUp) { "Psiphon tunnel did not carry traffic (server unreachable?)" }
             connectedOnce = true
             emitState(
                 STATE_CONNECTED,
@@ -229,6 +270,7 @@ class PsiphonTunnelService : VpnService(), PsiphonTunnel.HostService {
     }
 
     private fun stopTunnelQuiet() {
+        tunnelConnected = false
         val t = tunnel ?: return
         tunnel = null
         socksPort = 0
@@ -238,6 +280,50 @@ class PsiphonTunnelService : VpnService(), PsiphonTunnel.HostService {
         // call it on a binder/main thread. Callers here are IO coroutines;
         // detach synchronously and stop off-thread inside the mutex scope.
         Thread({ runCatching { t.stop() } }, "psiphon-stop").start()
+    }
+
+    /**
+     * True when a TCP connection can actually be established through Psiphon's
+     * local SOCKS5 listener (greeting + CONNECT handshake against two well-known
+     * anycast IPs). The listener itself comes up before the remote tunnel, so
+     * only a completed CONNECT reply proves the data path works — the UI must
+     * not claim connected over a tunnel that carries nothing.
+     */
+    private fun socks5DataPathUp(port: Int): Boolean {
+        if (port !in 1..65535) return false
+        val targets = listOf(
+            byteArrayOf(1, 1, 1, 1) to 443,
+            byteArrayOf(8, 8, 8, 8) to 53,
+        )
+        for ((ip, dstPort) in targets) {
+            if (cancelAttempt) return false
+            val ok = runCatching {
+                Socket().use { s ->
+                    s.connect(InetSocketAddress(InetAddress.getByAddress(ip), dstPort), 4_000)
+                    s.soTimeout = 4_000
+                    val out = s.getOutputStream()
+                    val inp = s.getInputStream()
+                    out.write(byteArrayOf(0x05, 0x01, 0x00))
+                    out.flush()
+                    val greet = ByteArray(2)
+                    if (inp.read(greet) != 2 || greet[0] != 0x05.toByte()) return@use false
+                    val req = ByteArray(10)
+                    req[0] = 0x05
+                    req[1] = 0x01
+                    req[2] = 0x00
+                    req[3] = 0x01
+                    System.arraycopy(ip, 0, req, 4, 4)
+                    req[8] = (dstPort shr 8).toByte()
+                    req[9] = dstPort.toByte()
+                    out.write(req)
+                    out.flush()
+                    val resp = ByteArray(4)
+                    inp.read(resp) == 4 && resp[1] == 0x00.toByte()
+                }
+            }.getOrDefault(false)
+            if (ok) return true
+        }
+        return false
     }
 
     private fun hevConfig(port: Int): String = """
@@ -270,6 +356,7 @@ class PsiphonTunnelService : VpnService(), PsiphonTunnel.HostService {
 
     override fun onListeningSocksProxyPort(port: Int) {
         socksPort = port
+        AppLog.info(LogCategory.NET, "Psiphon local SOCKS listening on 127.0.0.1:$port")
         emitState(STATE_CONNECTING, "", "Psiphon SOCKS listening…", "")
     }
 
@@ -285,6 +372,7 @@ class PsiphonTunnelService : VpnService(), PsiphonTunnel.HostService {
     override fun getPsiphonConfig(): String = configJsonText
 
     override fun onConnecting() {
+        tunnelConnected = false
         if (connectedOnce) {
             // A connecting notice after a working tunnel is a drop: the core is
             // re-establishing. Surface it so the UI does not claim healthy.
@@ -293,8 +381,8 @@ class PsiphonTunnelService : VpnService(), PsiphonTunnel.HostService {
     }
 
     override fun onConnected() {
-        // Tunnel up at the Psiphon layer. The TUN comes up right after the
-        // SOCKS listener; startTunnel() declares CONNECTED once hev runs.
+        AppLog.info(LogCategory.NET, "Psiphon core reports tunnel connected")
+        tunnelConnected = true
         emitState(STATE_CONNECTING, "", "Psiphon tunnel up…", "")
     }
 

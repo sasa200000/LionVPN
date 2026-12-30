@@ -541,6 +541,22 @@
                 android:value="true" />
         </service>
 
+        <!-- On-demand WorkManager initialization: drop the default initializer so
+             WorkManager starts from AimobixApp.workManagerConfiguration at first use,
+             in whichever process needs it — instead of relying on this provider
+             having run in every engine process first (it did not, and the crash
+             "WorkManager is not initialized properly" killed those processes). -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="androidx.work.WorkManagerInitializer"
+                android:value="androidx.startup"
+                tools:node="remove" />
+        </provider>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

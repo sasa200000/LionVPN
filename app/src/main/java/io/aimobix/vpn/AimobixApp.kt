@@ -5,6 +5,7 @@ import android.app.Application
 import android.content.Context
 import android.os.Build
 import android.os.Process
+import androidx.work.Configuration
 import io.aimobix.vpn.data.AdBlockRepository
 import io.aimobix.vpn.data.EngineUpdateRepository
 import io.aimobix.vpn.data.PreferencesStore
@@ -29,10 +30,21 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-class AimobixApp : Application() {
+class AimobixApp : Application(), Configuration.Provider {
 
     private val startupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var adBlockStartup: kotlinx.coroutines.Deferred<Unit>? = null
+
+    /**
+     * WorkManager reads this the moment anything calls WorkManager.getInstance()
+     * before the androidx.startup initializer has run — a secondary engine process
+     * (:xray, :aether, :psiphon, :windscribe) or a direct-boot start. Without it
+     * that call throws "WorkManager is not initialized properly" and the whole
+     * process dies with "Unable to create application", taking every engine that
+     * lives in it down with it.
+     */
+    override val workManagerConfiguration: Configuration
+        get() = Configuration.Builder().build()
 
     suspend fun awaitAdBlock() {
         adBlockStartup?.await()
@@ -103,11 +115,17 @@ class AimobixApp : Application() {
         adBlockStartup = startupScope.async { AdBlockRepository.init(this@AimobixApp, current.blockAds) }
         GlobalDnsResolver.updateConfig(current.dnsConfig)
 
-        if (current.dailyEngineSync) {
-            EngineUpdateWorker.schedule(this)
-        }
-        if (current.blockAds) {
-            AdBlockUpdateWorker.schedule(this)
+        // Periodic work only ever needs enqueueing once, from the main process.
+        // The engine processes (:xray, :aether, :psiphon, :windscribe) must never
+        // touch WorkManager while starting up: a WorkManager failure there used to
+        // kill the whole process and every engine behind it.
+        if (processName == packageName) {
+            if (current.dailyEngineSync) {
+                EngineUpdateWorker.schedule(this)
+            }
+            if (current.blockAds) {
+                AdBlockUpdateWorker.schedule(this)
+            }
         }
     }
 

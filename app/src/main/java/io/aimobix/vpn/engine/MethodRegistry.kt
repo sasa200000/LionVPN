@@ -3,6 +3,7 @@ package io.aimobix.vpn.engine
 import io.aimobix.vpn.model.VpnMethodDescriptor
 import io.aimobix.vpn.engine.core.VpnMethodEngine
 import io.aimobix.vpn.engine.lantern.LanternEngine
+import io.aimobix.vpn.engine.outline.OutlineEngine
 import io.aimobix.vpn.engine.proton.ProtonEngine
 import io.aimobix.vpn.engine.aether.AetherEngine
 import io.aimobix.vpn.engine.windscribe.WindscribeEngine
@@ -24,6 +25,7 @@ object MethodRegistry {
         io.aimobix.vpn.mozilla.MozillaEngine(),
         io.aimobix.vpn.engine.tor.TorEngine(),
         XrayEngine(),
+        OutlineEngine(),
         PsiphonEngine(),
         AetherEngine(),
         WindscribeEngine(),
