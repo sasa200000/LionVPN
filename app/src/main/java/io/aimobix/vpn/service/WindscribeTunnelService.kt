@@ -25,6 +25,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -48,7 +49,9 @@ class WindscribeTunnelService : VpnService() {
     @Volatile private var backend: GoBackend? = null
     @Volatile private var tunnelUp = false
     @Volatile private var cancelAttempt = false
-    private val mutex = java.util.concurrent.locks.ReentrantLock()
+    // Coroutine mutex (NOT ReentrantLock): start/stop suspend and can resume on a
+    // different thread than the one that locked, which would throw IllegalMonitorStateException.
+    private val mutex = kotlinx.coroutines.sync.Mutex()
 
     private val probeClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
@@ -105,10 +108,9 @@ class WindscribeTunnelService : VpnService() {
         super.onDestroy()
     }
 
-    private suspend fun startTunnel(wgConfText: String, location: String) {
-        mutex.lock()
+    private suspend fun startTunnel(wgConfText: String, location: String) = mutex.withLock {
         try {
-            if (cancelAttempt) return
+            if (cancelAttempt) return@withLock
             emitState(STATE_CONNECTING, location, "Windscribe connecting…", "")
             val goBackend = backend ?: GoBackend(applicationContext).also { backend = it }
             runCatching { goBackend.setState(wgTunnel, Tunnel.State.DOWN, null) }
@@ -141,21 +143,14 @@ class WindscribeTunnelService : VpnService() {
             emitState(STATE_ERROR, location, "", t.message ?: t.javaClass.simpleName)
             runCatching { backend?.setState(wgTunnel, Tunnel.State.DOWN, null) }
             tunnelUp = false
-        } finally {
-            mutex.unlock()
         }
     }
 
-    private suspend fun stopTunnelAndSelf() {
-        mutex.lock()
-        try {
-            cancelAttempt = true
-            runCatching { backend?.setState(wgTunnel, Tunnel.State.DOWN, null) }
-            tunnelUp = false
-            emitState(STATE_DISCONNECTED, "", "", "")
-        } finally {
-            mutex.unlock()
-        }
+    private suspend fun stopTunnelAndSelf() = mutex.withLock {
+        cancelAttempt = true
+        runCatching { backend?.setState(wgTunnel, Tunnel.State.DOWN, null) }
+        tunnelUp = false
+        emitState(STATE_DISCONNECTED, "", "", "")
         runCatching { stopSelf() }
     }
 

@@ -10,7 +10,8 @@ class SingBoxTunnelService : NativeCoreTunnelService() {
     override val coreTag: String = "singbox"
     override val coreBinaryName: String = "libsingbox.so"
     override val socksPort: Int = 20812
-    override fun runArgs(configPath: String): List<String> = listOf("run", "-c", configPath)
+    override fun runArgs(configPath: String, dataDir: String): List<String> =
+        listOf("run", "-D", dataDir, "-c", configPath)
     override fun notificationId(): Int = 4210
     override val broadcastStateAction: String = io.aimobix.vpn.engine.core.NativeCoreChannels.SINGBOX_STATE
     override val broadcastProbeAction: String = io.aimobix.vpn.engine.core.NativeCoreChannels.SINGBOX_PROBE

@@ -14,15 +14,21 @@ class MihomoTunnelService : NativeCoreTunnelService() {
     override val coreTag: String = "mihomo"
     override val coreBinaryName: String = "libmihomo.so"
     override val socksPort: Int = 20813
-    override fun runArgs(configPath: String): List<String> = listOf("-f", configPath)
+    override fun runArgs(configPath: String, dataDir: String): List<String> =
+        listOf("-d", dataDir, "-f", configPath)
     override fun notificationId(): Int = 4211
     override val broadcastStateAction: String = io.aimobix.vpn.engine.core.NativeCoreChannels.MIHOMO_STATE
     override val broadcastProbeAction: String = io.aimobix.vpn.engine.core.NativeCoreChannels.MIHOMO_PROBE
 
     override fun preflight(exe: File, configPath: String, dataDir: File) {
-        val test = ProcessBuilder(exe.absolutePath, "-t", "-f", configPath)
+        val configHome = File(dataDir, "config").apply { mkdirs() }
+        val test = ProcessBuilder(exe.absolutePath, "-d", dataDir.absolutePath, "-t", "-f", configPath)
             .directory(dataDir)
             .redirectErrorStream(true)
+            .apply {
+                environment()["HOME"] = dataDir.absolutePath
+                environment()["XDG_CONFIG_HOME"] = configHome.absolutePath
+            }
             .start()
         val output = test.inputStream.bufferedReader().use { it.readText() }
         val exit = test.waitFor()

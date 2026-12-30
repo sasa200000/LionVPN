@@ -26,6 +26,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import java.io.File
 import java.net.InetSocketAddress
 import java.net.Proxy
@@ -52,8 +53,8 @@ abstract class NativeCoreTunnelService : VpnService() {
     protected abstract val coreBinaryName: String
     protected abstract val socksPort: Int
 
-    /** argv passed to the ELF for a normal run. */
-    protected abstract fun runArgs(configPath: String): List<String>
+    /** argv passed to the ELF for a normal run; [dataDir] is the writable per-core home. */
+    protected abstract fun runArgs(configPath: String, dataDir: String): List<String>
 
     /** Optional pre-flight (e.g. `mihomo -t -f cfg`); throw to abort the connect. */
     protected open fun preflight(exe: File, configPath: String, dataDir: File) {}
@@ -68,7 +69,10 @@ abstract class NativeCoreTunnelService : VpnService() {
     @Volatile private var cancelAttempt = false
     @Volatile private var runningNow = false
     private var logJob: Job? = null
-    private val mutex = java.util.concurrent.locks.ReentrantLock()
+    // Coroutine mutex (NOT ReentrantLock): startTunnel/stopTunnelAndSelf suspend,
+    // so they can resume on a different thread than the one that locked; ReentrantLock
+    // only unlocks from its owner thread and throws IllegalMonitorStateException.
+    private val mutex = kotlinx.coroutines.sync.Mutex()
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -134,10 +138,9 @@ abstract class NativeCoreTunnelService : VpnService() {
         mtu: Int,
         dnsServer: String,
         excludedPackages: List<String>,
-    ) {
-        mutex.lock()
+    ) = mutex.withLock {
         try {
-            if (cancelAttempt) return
+            if (cancelAttempt) return@withLock
             stopProcessQuiet()
             runCatching { Tun2Socks.stop() }
             runCatching { tunFd?.close() }
@@ -147,14 +150,17 @@ abstract class NativeCoreTunnelService : VpnService() {
             val cfg = File(configPath)
             check(cfg.isFile) { "$coreTag config missing: $configPath" }
             val dataDir = File(filesDir, "$coreTag/data").apply { mkdirs() }
+            val configHome = File(dataDir, "config").apply { mkdirs() }
             emitState(STATE_CONNECTING, label, "$coreTag connecting…", "")
 
             preflight(exe, cfg.absolutePath, dataDir)
             check(!cancelAttempt) { "$coreTag connect cancelled" }
 
-            val pb = ProcessBuilder(listOf(exe.absolutePath) + runArgs(cfg.absolutePath)).apply {
+            val pb = ProcessBuilder(listOf(exe.absolutePath) + runArgs(cfg.absolutePath, dataDir.absolutePath)).apply {
                 directory(dataDir)
                 redirectErrorStream(true)
+                environment()["HOME"] = dataDir.absolutePath
+                environment()["XDG_CONFIG_HOME"] = configHome.absolutePath
             }
             val proc = pb.start()
             processRef.set(proc)
@@ -185,7 +191,7 @@ abstract class NativeCoreTunnelService : VpnService() {
             tunFd = descriptor
             if (cancelAttempt) {
                 runCatching { descriptor.close() }
-                return
+                return@withLock
             }
             val started = Tun2Socks.start(hevFile.absolutePath, descriptor)
             check(started) { "$coreTag TUN bridge (hev) did not start" }
@@ -202,8 +208,6 @@ abstract class NativeCoreTunnelService : VpnService() {
             runCatching { Tun2Socks.stop() }
             runCatching { tunFd?.close() }
             tunFd = null
-        } finally {
-            mutex.unlock()
         }
     }
 
@@ -220,10 +224,13 @@ abstract class NativeCoreTunnelService : VpnService() {
         val cfg = File(configPath)
         if (!cfg.isFile) return emitProbe(tag, -1L)
         val dataDir = File(filesDir, "$coreTag/probe").apply { mkdirs() }
+        val probeHome = File(dataDir, "config").apply { mkdirs() }
         val proc = runCatching {
-            ProcessBuilder(listOf(exe.absolutePath) + runArgs(cfg.absolutePath)).apply {
+            ProcessBuilder(listOf(exe.absolutePath) + runArgs(cfg.absolutePath, dataDir.absolutePath)).apply {
                 directory(dataDir)
                 redirectErrorStream(true)
+                environment()["HOME"] = dataDir.absolutePath
+                environment()["XDG_CONFIG_HOME"] = probeHome.absolutePath
             }.start()
         }.getOrNull() ?: return emitProbe(tag, -1L)
         val probeRef = AtomicReference<Process?>(proc)
@@ -353,8 +360,7 @@ abstract class NativeCoreTunnelService : VpnService() {
     }
 
     private suspend fun stopTunnelAndSelf() {
-        mutex.lock()
-        try {
+        mutex.withLock {
             cancelAttempt = true
             runCatching { Tun2Socks.stop() }
             stopProcessQuiet()
@@ -363,8 +369,6 @@ abstract class NativeCoreTunnelService : VpnService() {
             runningNow = false
             logJob?.cancel()
             emitState(STATE_DISCONNECTED, "", "", "")
-        } finally {
-            mutex.unlock()
         }
         runCatching { stopSelf() }
     }
