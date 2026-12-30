@@ -81,7 +81,12 @@ class NativeCoreMethodsContractTests(unittest.TestCase):
         self.assertIn('libmihomo.so', ci)
         self.assertIn('sha256sum -c -', ci)
         self.assertIn('sing-box-1.14.11-android-arm64.tar.gz', ci)
-        self.assertIn('mihomo-android-arm64-v8-1.19.36.gz', ci)
+        # Exact upstream asset names (with the "-v" separator before the
+        # version); the repo moved from MetaCubeX/Clash.Meta to MetaCubeX/mihomo.
+        self.assertIn('mihomo-android-arm64-v8-v1.19.36.gz', ci)
+        self.assertIn('mihomo-android-armv7-v1.19.36.gz', ci)
+        self.assertIn('MetaCubeX/mihomo/releases', ci)
+        self.assertNotIn('MetaCubeX/Clash.Meta/releases', ci)
 
     def test_tunnel_services_run_the_official_binaries(self):
         singbox = self.read('app/src/main/java/io/aimobix/vpn/service/SingBoxTunnelService.kt')
