@@ -694,11 +694,13 @@ jobs:
           mv /tmp/cores-dl/sing-box-1.14.11-android-arm64/sing-box app/src/main/jniLibs/arm64-v8a/libsingbox.so
           tar -xzf /tmp/cores-dl/singbox-armv7.tar.gz -C /tmp/cores-dl
           mv /tmp/cores-dl/sing-box-1.14.11-android-arm/sing-box app/src/main/jniLibs/armeabi-v7a/libsingbox.so
-          curl --fail --location --retry 3 \
-            "https://github.com/MetaCubeX/mihomo/releases/download/v1.19.36/mihomo-android-arm64-v8-1.19.36.gz" \
+          curl --fail --location --retry 3 --retry-all-errors --retry-delay 5 \
+            -A "LionVPN-CI (sing-box/mihomo fetch)" \
+            "https://github.com/MetaCubeX/mihomo/releases/download/v1.19.36/mihomo-android-arm64-v8-v1.19.36.gz" \
             --output /tmp/cores-dl/mihomo-arm64.gz
-          curl --fail --location --retry 3 \
-            "https://github.com/MetaCubeX/mihomo/releases/download/v1.19.36/mihomo-android-armv7-1.19.36.gz" \
+          curl --fail --location --retry 3 --retry-all-errors --retry-delay 5 \
+            -A "LionVPN-CI (sing-box/mihomo fetch)" \
+            "https://github.com/MetaCubeX/mihomo/releases/download/v1.19.36/mihomo-android-armv7-v1.19.36.gz" \
             --output /tmp/cores-dl/mihomo-armv7.gz
           echo "${MIHOMO_ARM64_SHA256}  /tmp/cores-dl/mihomo-arm64.gz" | sha256sum -c -
           echo "${MIHOMO_ARMV7_SHA256}  /tmp/cores-dl/mihomo-armv7.gz" | sha256sum -c -
