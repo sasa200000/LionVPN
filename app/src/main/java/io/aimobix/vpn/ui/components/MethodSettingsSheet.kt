@@ -264,20 +264,6 @@ fun MethodSettingsSheet(
                 ) {
                     if (activeMethod.id == "windscribe") {
                         WindscribeSettingsPanel(language = language, onChanged = onTorSettingsChanged)
-                    } else if (activeMethod.id == "singbox") {
-                        NativeCoreSettingsPanel(
-                            store = io.aimobix.vpn.engine.singbox.SingBoxStore,
-                            engineLabel = "sing-box",
-                            language = language,
-                            onChanged = onTorSettingsChanged,
-                        )
-                    } else if (activeMethod.id == "mihomo") {
-                        NativeCoreSettingsPanel(
-                            store = io.aimobix.vpn.engine.mihomo.MihomoStore,
-                            engineLabel = "Mihomo",
-                            language = language,
-                            onChanged = onTorSettingsChanged,
-                        )
                     } else if (activeMethod.id == "tor") {
                         TorSettingsPanel(language = language, onChanged = onTorSettingsChanged)
                     } else if (activeMethod.id == LanternEngine.ID) {

@@ -17,10 +17,6 @@ val torGenerated = file("build/generated/aimobix-tor")
 val torPtAar = file("libs/iptproxy-shaded.aar")
 val windscribeAarFile = file("libs/wsnet.aar")
 val hasWindscribeAar = windscribeAarFile.exists()
-val singBoxLibFile = file("src/main/jniLibs/arm64-v8a/libsingbox.so")
-val hasSingBoxCore = singBoxLibFile.isFile
-val mihomoLibFile = file("src/main/jniLibs/arm64-v8a/libmihomo.so")
-val hasMihomoCore = mihomoLibFile.isFile
 val hasTorCore = torPtAar.isFile && file("${torGenerated}/compat/java/org/torproject/jni/TorService.java").isFile &&
     file("${torGenerated}/jni/arm64-v8a/libtor.so").isFile && file("${torGenerated}/jni/armeabi-v7a/libtor.so").isFile
 
@@ -91,8 +87,6 @@ android {
         buildConfigField("boolean", "MOZILLA_CORE_BUNDLED", hasMozillaCoreAar.toString())
         buildConfigField("boolean", "TOR_CORE_BUNDLED", hasTorCore.toString())
         buildConfigField("boolean", "WINDSCRIBE_CORE_BUNDLED", hasWindscribeAar.toString())
-        buildConfigField("boolean", "SINGBOX_CORE_BUNDLED", hasSingBoxCore.toString())
-        buildConfigField("boolean", "MIHOMO_CORE_BUNDLED", hasMihomoCore.toString())
         buildConfigField("String", "LANTERN_CORE_VERSION", "\"$lanternCoreVersion\"")
         buildConfigField("String", "ENGINE_CHANNEL", "\"stable\"")
         buildConfigField(
@@ -130,8 +124,6 @@ android {
         java.srcDir(if (hasMozillaCoreAar) "src/mozillaCore/java" else "src/mozillaPreview/java")
             java.srcDir(if (hasTorCore) "src/torFull/java" else "src/torPreview/java")
             java.srcDir(if (hasWindscribeAar) "src/windscribeFull/java" else "src/windscribePreview/java")
-            java.srcDir(if (hasSingBoxCore) "src/singboxFull/java" else "src/singboxPreview/java")
-            java.srcDir(if (hasMihomoCore) "src/mihomoFull/java" else "src/mihomoPreview/java")
             if (hasTorCore) {
                 java.srcDir("${torGenerated}/compat/java")
                 jniLibs.srcDir("${torGenerated}/jni")

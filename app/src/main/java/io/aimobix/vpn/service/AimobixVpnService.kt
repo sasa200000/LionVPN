@@ -89,30 +89,6 @@ class AimobixVpnService : VpnService() {
         GlobalDnsResolver.updateConfig(settings.dnsConfig)
         io.aimobix.vpn.engine.core.AdultFilter.ensureLoaded(this)
         io.aimobix.vpn.engine.core.GlobalDnsResolver.appContextForSafety = this
-        // The free-time clock must tick even when no screen is open, otherwise
-        // the budget would stop decreasing while the tunnel keeps running.
-        io.aimobix.vpn.ui.components.SessionClock.ensureLoaded(this)
-        io.aimobix.vpn.ui.components.SessionClock.onTimeExpired = {
-            // Budget exhausted: cut the tunnel automatically, even with the
-            // UI closed. Only a reward (watching an ad) buys time again.
-            if (ownedMethodId != null || VpnStateBus.state.value.phase == ConnectionPhase.CONNECTED ||
-                VpnStateBus.state.value.phase == ConnectionPhase.CONNECTING
-            ) {
-                userDisconnected = true
-                startRequestGeneration++
-                ConnectTrace.record("Session time expired - disconnecting automatically")
-                AppLog.warn(LogCategory.VPN, "Session time expired - disconnecting automatically")
-                serviceScope.launch {
-                    try {
-                        stopTunnel(stopServiceAfter = true)
-                    } catch (t: Throwable) {
-                        Log.w(TAG, "Auto-disconnect on time expiry failed", t)
-                        runCatching { stopSelf() }
-                    }
-                }
-            }
-        }
-        io.aimobix.vpn.ui.components.SessionClock.startCounting(this)
         ensureNotificationChannel(this)
         ConnectTrace.record("Service.onCreate()")
     }
@@ -679,18 +655,16 @@ class AimobixVpnService : VpnService() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-        val (flag, down, up, time) = liveParts()
+        val (flag, down, up) = liveParts()
         val line = android.widget.RemoteViews(packageName, R.layout.notification_vpn_line).apply {
             setTextViewText(R.id.notif_flag, flag)
             setTextViewText(R.id.notif_down, down)
             setTextViewText(R.id.notif_up, up)
-            setTextViewText(R.id.notif_time, time)
             // Real per-TextView colours: spans inside one TextView are dropped
             // by many launchers in the collapsed shade.
             val tick = ((System.currentTimeMillis() / 1000L) % 100_000L).toInt()
             setTextColor(R.id.notif_down, argb(NeonDanceStore.colorAt(tick, 0)))
             setTextColor(R.id.notif_up, argb(NeonDanceStore.colorAt(tick, 3)))
-            setTextColor(R.id.notif_time, argb(NeonDanceStore.colorAt(tick, 5)))
         }
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_vpn_notification)
@@ -713,11 +687,11 @@ class AimobixVpnService : VpnService() {
     private fun argb(c: androidx.compose.ui.graphics.Color): Int =
         (0xFF shl 24) or (c.toArgb() and 0xFFFFFF)
 
-    /** The four pieces shown in the notification line: flag, ↓, ↑, time left. */
-    private fun liveParts(): Quad<String, String, String, String> {
+    /** The three pieces shown in the notification line: flag, ↓, ↑. */
+    private fun liveParts(): Triple<String, String, String> {
         val snap = LiveTelemetryTracker.snapshot.value
         if (!snap.isActive) {
-            return Quad("", "", "", "")
+            return Triple("", "", "")
         }
         NeonDanceStore.ensureLoaded(this)
         // Country flag of the connected exit node. serverLocation is a display
@@ -726,12 +700,8 @@ class AimobixVpnService : VpnService() {
             .flagFor(VpnStateBus.state.value.serverLocation)
         val down = "↓ " + formatRate(snap.currentRxBps)
         val up = "↑ " + formatRate(snap.currentTxBps)
-        val left = io.aimobix.vpn.ui.components.SessionClock.remainingMs.value
-        val time = "⏱ " + io.aimobix.vpn.ui.components.SessionClock.format(left)
-        return Quad(flag, down, up, time)
+        return Triple(flag, down, up)
     }
-
-    private data class Quad<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)
 
     private fun formatRate(bps: Long): String {
         if (bps <= 0L) return "0 B/s"

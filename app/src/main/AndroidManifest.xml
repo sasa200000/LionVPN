@@ -467,19 +467,7 @@
             android:permission="android.permission.BIND_VPN_SERVICE"
             android:process=":windscribe" />
 
-        <service
-            android:name=".service.SingBoxTunnelService"
-            android:exported="false"
-            android:foregroundServiceType="systemExempted"
-            android:permission="android.permission.BIND_VPN_SERVICE"
-            android:process=":singbox" />
 
-        <service
-            android:name=".service.MihomoTunnelService"
-            android:exported="false"
-            android:foregroundServiceType="systemExempted"
-            android:permission="android.permission.BIND_VPN_SERVICE"
-            android:process=":mihomo" />
 
         <service
             android:name=".service.ProtonTunnelService"

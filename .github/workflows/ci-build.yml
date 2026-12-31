@@ -32,14 +32,6 @@ env:
   ARMAN_VPN_SHA: "d42be7573ae36d512dd178b54b61304174a53c3e"
   # Official Windscribe WSNet AAR (Windscribe/Android-App libs, unmodified).
   WINDSCRIBE_SHA256: "50f81dbf11de3ed822d8a249969c4722f48388deaafce60ffb5eda1f3bd61c05"
-  # Official sing-box 1.14.11 Android ELFs (SagerNet/sing-box), SHA-256 pinned per ABI.
-  SINGBOX_TAG: "v1.14.11"
-  SINGBOX_ARM64_SHA256: "04aa5868820357d39117ae30ac895651338947fa8d4b1c200206ece192258406"
-  SINGBOX_ARMV7_SHA256: "ab58bbc2946eca4568e846bb1d03d0198c3d895970c8a8f9ef33e46ccbac4720"
-  # Official Mihomo / Clash.Meta 1.19.36 Android ELFs (raw gzip of ELF), SHA-256 pinned.
-  MIHOMO_TAG: "v1.19.36"
-  MIHOMO_ARM64_SHA256: "940699606b2e00110db6190615cac44201b7bc58ad3dac9bf5e0466a112782e2"
-  MIHOMO_ARMV7_SHA256: "ed1c3b6199142379de0826dd1b9e2c275662fe5b0769a261370bcd24ffa335a3"
 
 permissions:
   contents: write
@@ -54,9 +46,6 @@ jobs:
 
       - name: Check Mozilla JNI bridge contract
         run: python3 tests/test_mozilla_jni_contract.py
-
-      - name: Check native-core (sing-box / Mihomo) contract
-        run: python3 tests/test_native_core_methods_contract.py
 
       - name: Free disk space on hosted runner
         if: runner.os == 'Linux' && runner.environment == 'github-hosted'
@@ -567,52 +556,6 @@ jobs:
         with:
           path: app/libs/core.aar
           key: mozilla-core-aar-${{ env.ARMAN_VPN_SHA }}-${{ hashFiles('.github/workflows/ci-build.yml', 'engine/patches/mozilla-aimobix-adblock.patch') }}
-
-      - name: Restore cached sing-box & Mihomo ELFs
-        id: native-cores-cache
-        uses: actions/cache/restore@v4
-        with:
-          path: app/src/main/jniLibs
-          key: native-cores-${{ env.SINGBOX_TAG }}-${{ env.SINGBOX_ARM64_SHA256 }}-${{ env.SINGBOX_ARMV7_SHA256 }}-${{ env.MIHOMO_TAG }}-${{ env.MIHOMO_ARM64_SHA256 }}-${{ env.MIHOMO_ARMV7_SHA256 }}
-
-      - name: Fetch sing-box & Mihomo ELFs into jniLibs
-        if: steps.native-cores-cache.outputs.cache-hit != 'true'
-        run: |
-          set -euo pipefail
-          mkdir -p /tmp/cores-dl app/src/main/jniLibs/arm64-v8a app/src/main/jniLibs/armeabi-v7a
-          curl --fail --location --retry 3 \
-            "https://github.com/SagerNet/sing-box/releases/download/${SINGBOX_TAG}/sing-box-1.14.11-android-arm64.tar.gz" \
-            --output /tmp/cores-dl/singbox-arm64.tar.gz
-          curl --fail --location --retry 3 \
-            "https://github.com/SagerNet/sing-box/releases/download/${SINGBOX_TAG}/sing-box-1.14.11-android-arm.tar.gz" \
-            --output /tmp/cores-dl/singbox-armv7.tar.gz
-          echo "${SINGBOX_ARM64_SHA256}  /tmp/cores-dl/singbox-arm64.tar.gz" | sha256sum -c -
-          echo "${SINGBOX_ARMV7_SHA256}  /tmp/cores-dl/singbox-armv7.tar.gz" | sha256sum -c -
-          tar -xzf /tmp/cores-dl/singbox-arm64.tar.gz -C /tmp/cores-dl
-          mv /tmp/cores-dl/sing-box-1.14.11-android-arm64/sing-box app/src/main/jniLibs/arm64-v8a/libsingbox.so
-          tar -xzf /tmp/cores-dl/singbox-armv7.tar.gz -C /tmp/cores-dl
-          mv /tmp/cores-dl/sing-box-1.14.11-android-arm/sing-box app/src/main/jniLibs/armeabi-v7a/libsingbox.so
-          curl --fail --location --retry 3 --retry-all-errors --retry-delay 5 \
-            -A "LionVPN-CI (sing-box/mihomo fetch)" \
-            "https://github.com/MetaCubeX/mihomo/releases/download/v1.19.36/mihomo-android-arm64-v8-v1.19.36.gz" \
-            --output /tmp/cores-dl/mihomo-arm64.gz
-          curl --fail --location --retry 3 --retry-all-errors --retry-delay 5 \
-            -A "LionVPN-CI (sing-box/mihomo fetch)" \
-            "https://github.com/MetaCubeX/mihomo/releases/download/v1.19.36/mihomo-android-armv7-v1.19.36.gz" \
-            --output /tmp/cores-dl/mihomo-armv7.gz
-          echo "${MIHOMO_ARM64_SHA256}  /tmp/cores-dl/mihomo-arm64.gz" | sha256sum -c -
-          echo "${MIHOMO_ARMV7_SHA256}  /tmp/cores-dl/mihomo-armv7.gz" | sha256sum -c -
-          gzip -dc /tmp/cores-dl/mihomo-arm64.gz > app/src/main/jniLibs/arm64-v8a/libmihomo.so
-          gzip -dc /tmp/cores-dl/mihomo-armv7.gz > app/src/main/jniLibs/armeabi-v7a/libmihomo.so
-          chmod 755 app/src/main/jniLibs/*/libsingbox.so app/src/main/jniLibs/*/libmihomo.so
-          ls -lh app/src/main/jniLibs/*/libsingbox.so app/src/main/jniLibs/*/libmihomo.so
-
-      - name: Save sing-box & Mihomo ELFs cache
-        if: steps.native-cores-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: app/src/main/jniLibs
-          key: native-cores-${{ env.SINGBOX_TAG }}-${{ env.SINGBOX_ARM64_SHA256 }}-${{ env.SINGBOX_ARMV7_SHA256 }}-${{ env.MIHOMO_TAG }}-${{ env.MIHOMO_ARM64_SHA256 }}-${{ env.MIHOMO_ARMV7_SHA256 }}
 
       - name: Restore cached Windscribe wsnet AAR
         id: windscribe-cache

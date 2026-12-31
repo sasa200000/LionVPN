@@ -95,13 +95,8 @@ import io.aimobix.vpn.ui.components.MethodSettingsSheet
 import io.aimobix.vpn.ui.components.MozillaBrowserSignIn
 import io.aimobix.vpn.ui.components.MozillaAccountsDialog
 import io.aimobix.vpn.ui.components.MozillaSignInDialog
-import io.aimobix.vpn.ui.components.AdsterraAdDialog
-import io.aimobix.vpn.ui.components.HouseAdDialog
 import io.aimobix.vpn.service.MethodFailover
 import io.aimobix.vpn.ui.components.LionSounds
-import io.aimobix.vpn.ui.components.SessionClock
-import io.aimobix.vpn.ui.components.TimeUpDialog
-import io.aimobix.vpn.ui.components.rememberSessionClock
 import io.aimobix.vpn.ui.components.MethodsRibbon
 import io.aimobix.vpn.ui.components.ProtonAccessFlowOverlay
 import io.aimobix.vpn.ui.components.ProtonAccessStep
@@ -317,97 +312,6 @@ fun AimobixRoot(
             else -> Unit
         }
     }
-
-    // Free-time clock: counts down while connected and pops the "time is up"
-    // sheet at zero, where a rewarded ad adds more minutes.
-    val sessionMs = rememberSessionClock(isConnected)
-    var timeUpDismissed by remember { mutableStateOf(false) }
-    // The built-in house ad is the default rewarded-ad player until a real
-    // ad network replaces it via SessionClock.setAdPlayer(...).
-    var houseAdOpen by remember { mutableStateOf(false) }
-    // Set when the network ad page fails to render (blank/blocked): the
-    // built-in house ad always works, so the reward flow never dead-ends.
-    var forceHouseAd by remember { mutableStateOf(false) }
-    var houseAdReward by remember { mutableStateOf<(() -> Unit)?>(null) }
-    var houseAdFail by remember { mutableStateOf<((String) -> Unit)?>(null) }
-    LaunchedEffect(Unit) {
-        SessionClock.setAdPlayer(SessionClock.AdPlayer { onRewarded, onFailed ->
-            houseAdReward = onRewarded
-            houseAdFail = onFailed
-            houseAdOpen = true
-        })
-    }
-    // Real ad network when configured, the built-in house ad otherwise.
-    if (SessionClock.adUrl.isNotBlank() && !forceHouseAd) {
-        AdsterraAdDialog(
-            visible = houseAdOpen,
-            adUrl = SessionClock.adUrl,
-            language = settings.language,
-            onRewarded = {
-                houseAdOpen = false
-                houseAdReward?.invoke()
-                houseAdReward = null
-                houseAdFail = null
-            },
-            onClosed = {
-                houseAdOpen = false
-                houseAdFail?.invoke(if (settings.language == AppLanguage.FA) "تبلیغ کامل دیده نشد" else "Ad was not completed")
-                houseAdReward = null
-                houseAdFail = null
-            },
-            onFailed = { msg ->
-                houseAdOpen = false
-                houseAdFail?.invoke(msg)
-                houseAdReward = null
-                houseAdFail = null
-            },
-            onFallbackToHouse = { forceHouseAd = true },
-        )
-    } else {
-        HouseAdDialog(
-            visible = houseAdOpen,
-            language = settings.language,
-            onRewarded = {
-                houseAdOpen = false
-                houseAdReward?.invoke()
-                houseAdReward = null
-                houseAdFail = null
-            },
-            onClosed = {
-                houseAdOpen = false
-                houseAdFail?.invoke(if (settings.language == AppLanguage.FA) "تبلیغ کامل دیده نشد" else "Ad was not completed")
-                houseAdReward = null
-                houseAdFail = null
-            },
-        )
-    }
-    LaunchedEffect(isConnected, sessionMs == 0L) {
-        if (isConnected && sessionMs > 0L) timeUpDismissed = false
-    }
-    // Tell the user what a watched ad actually added, and the new total.
-    val rewardTick = SessionClock.rewardTick.value
-    LaunchedEffect(rewardTick) {
-        if (rewardTick == 0) return@LaunchedEffect
-        val added = SessionClock.AD_REWARD_MINUTES
-        val total = SessionClock.format(SessionClock.remainingMs.value)
-        val msg = if (settings.language == AppLanguage.FA)
-            "+$added دقیقه اضافه شد · زمان باقی‌مانده: $total"
-        else
-            "+$added minutes added · time left: $total"
-        android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_LONG).show()
-    }
-    TimeUpDialog(
-        visible = isConnected && sessionMs == 0L && !timeUpDismissed && !SessionClock.adPlaying.value,
-        language = settings.language,
-        remainingMs = sessionMs,
-        adPlaying = SessionClock.adPlaying.value,
-        adError = SessionClock.lastAdError.value,
-        onWatchAd = { SessionClock.watchAdForTime(context) },
-        onDismiss = {
-            timeUpDismissed = true
-            onRequestDisconnect()
-        },
-    )
 
     fun leaveSettingsToHome() {
         methodsOpen = false
@@ -632,15 +536,7 @@ fun AimobixRoot(
                             onOpenMozillaAccounts = { mozAccountsOpen = true },
                             onConnectToggle = {
                                 showReconnectNotice = false
-                                // No time left: refuse to connect and open the ad
-                                // sheet instead, so a tunnel can never run for
-                                // free past the budget.
-                                val noTime = !SessionClock.hasTimeLeft() &&
-                                    vpnState.phase != ConnectionPhase.CONNECTED &&
-                                    vpnState.phase != ConnectionPhase.CONNECTING
-                                if (noTime) {
-                                    SessionClock.watchAdForTime(context)
-                                } else when (vpnState.phase) {
+                                when (vpnState.phase) {
                                     ConnectionPhase.CONNECTED, ConnectionPhase.CONNECTING -> {
                                         if (vpnState.activeMethodId != settings.selectedMethodId)
                                             onRequestConnect(settings.selectedMethodId, settings.smartRouting)
@@ -666,9 +562,6 @@ fun AimobixRoot(
                                     }
                                 }
                             },
-                            sessionTimeLabel = SessionClock.format(sessionMs),
-                            sessionActive = isConnected,
-                            onWatchAd = { SessionClock.watchAdForTime(context) },
                             onRefreshIp = { refreshIpNow() },
                             onOpenConfigs = {
                                 methodsOpen = false
@@ -1208,44 +1101,6 @@ fun AimobixRoot(
 
             // Hide bottom dock while full-screen Proton WebView is visible
             if (!protonAuthOpen) {
-                // Always-visible time counter: the user must know how long the
-                // tunnel can stay up even before connecting. Tapping earns more.
-                val minsLeft = sessionMs / 60_000L
-                val pillColor = when {
-                    sessionMs <= 0L -> Color(0xFFEF4444)
-                    minsLeft < 5 -> AimobixColors.AmberGold
-                    else -> AimobixColors.ConnectedGreen
-                }
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .navigationBarsPadding()
-                        .padding(bottom = 92.dp)
-                        .clip(RoundedCornerShape(percent = 50))
-                        .background(Color(0xE60B0B12))
-                        .border(0.9.dp, pillColor.copy(alpha = 0.55f), RoundedCornerShape(percent = 50))
-                        .clickable { SessionClock.watchAdForTime(context) }
-                        .padding(horizontal = 12.dp, vertical = 5.dp),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Text(text = "⏱", fontSize = 11.sp)
-                        Text(
-                            text = SessionClock.format(sessionMs),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = pillColor,
-                        )
-                        Text(
-                            text = if (settings.language == AppLanguage.FA) "+۳۰ دقیقه" else "+30 min",
-                            fontSize = 10.sp,
-                            color = AimobixColors.TextSecondary,
-                        )
-                    }
-                }
-
                 CircularBottomDock(
                     currentScreen = currentScreen,
                     methodsOpen = methodsOpen,

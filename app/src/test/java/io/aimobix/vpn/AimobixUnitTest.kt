@@ -5,7 +5,6 @@ import io.aimobix.vpn.engine.core.AdBlockRuleServer
 import io.aimobix.vpn.engine.core.AdultFilter
 import io.aimobix.vpn.engine.windscribe.WindscribeContract
 import io.aimobix.vpn.engine.windscribe.WindscribeStore
-import io.aimobix.vpn.ui.components.SessionClock
 import io.aimobix.vpn.engine.core.DnsConfigHelper
 import io.aimobix.vpn.engine.core.EngineStartGate
 import io.aimobix.vpn.engine.core.IranBypassProfile
@@ -372,21 +371,6 @@ class AimobixUnitTest {
             java.util.Base64.getEncoder().encodeToString("{\"servers\":{}}".toByteArray(Charsets.UTF_8)),
         )
         assertTrue(decoded.contains("servers"))
-    }
-
-    @Test
-    fun sessionClock_expiryHookDefaultsNullAndRearmsOnReward() {
-        // The VPN service disconnects the tunnel from this hook; it must be
-        // installable from the service without any UI being open.
-        SessionClock.onTimeExpired = null
-        assertEquals(null, SessionClock.onTimeExpired)
-        var fired = false
-        SessionClock.onTimeExpired = { fired = true }
-        assertEquals(true, SessionClock.onTimeExpired != null)
-        // Reward path clears the expiry latch (verified by source contract in
-        // tests/test_connection_safety_contract.py); hook stays installed.
-        SessionClock.onTimeExpired = null
-        assertEquals(false, fired)
     }
 
     @Test
